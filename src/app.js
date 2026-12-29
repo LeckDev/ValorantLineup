@@ -532,8 +532,9 @@ function showMode() {
 }
 $('#add').onclick = () => { prefs.creation = !prefs.creation; remember(); showMode(); reset(); };
 function cancelDraft() { draft = null; render(); }
-document.addEventListener('keydown', e => { if (e.key !== 'Escape' || $('#dlg').open) return;
-  if (draft) cancelDraft(); else if (pin && !$('#home').hidden) { pin = hover = null; render(); } });
+// Échap recule d'un cran : tracé en cours, lineup ouverte (comme « Retour »), puis arrivée verrouillée
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat || $('#dlg').open) return;
+  if (draft) cancelDraft(); else if (!$('#detail').hidden) close(); else if (pin) { pin = hover = null; render(); } });
 // Clic droit : annule le point en cours, sinon recentre la map
 $('#map').oncontextmenu = e => {
   e.preventDefault();

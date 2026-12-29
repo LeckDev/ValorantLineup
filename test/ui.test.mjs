@@ -57,6 +57,18 @@ test('une arrivée cliquée reste verrouillée au survol des autres', async () =
   await page.click('#back'); assert.equal(await count('#map polyline'), 3);
   await page.keyboard.press('Escape'); assert.equal(await count('#map polyline'), 0);
 });
+test('Échap ramène d’une lineup à l’accueil, puis libère l’arrivée verrouillée', async () => {
+  await click(650, 300); await click(450, 850); assert.ok(await visible('#detail'));
+  await page.keyboard.press('Escape'); assert.ok(await visible('#home')); assert.ok(!await visible('#detail'));
+  assert.equal(await count('#map polyline'), 3);
+  await page.keyboard.press('Escape'); assert.equal(await count('#map polyline'), 0);
+});
+test('Échap dans le formulaire revient à la lineup sans enregistrer', async () => {
+  await click(420, 400); await page.click('#edit'); await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#dlg').open && !draft);
+  assert.ok(await visible('#detail')); assert.equal(await page.evaluate(() => window.saved), undefined);
+  await page.keyboard.press('Escape'); assert.ok(await visible('#home')); assert.deepEqual(errors, []);
+});
 test('une arrivée avec une seule lineup ouvre le tuto', async () => {
   await click(420, 400); assert.ok(await visible('#detail'));
 });
