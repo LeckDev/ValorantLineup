@@ -1,0 +1,42 @@
+name: Build
+# Chaque push : tests et fabrication. Un tag vX.Y.Z publie en plus la version dans les Releases.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Le tag doit correspondre à package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm run dist
+      - run: npm run smoke
+      - name: Installation silencieuse puis démarrage
+        shell: pwsh
+        run: |
+          Start-Process dist/LineupOverlay-Setup.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Lineup Overlay.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'application non installée' }
+          Write-Output $exe.FullName
+          node test/smoke.mjs $exe.FullName
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: test-results, if-no-files-found: ignore }
+      - name: Publier la version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" dist/LineupOverlay-Setup.exe dist/LineupOverlay-Setup.exe.blockmap dist/latest.yml --title "$GITHUB_REF_NAME" --generate-notes

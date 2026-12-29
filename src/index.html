@@ -1,0 +1,43 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Lineups</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<header>
+ <span class="brand"><i></i>Lineups</span><button id="back" hidden>← Retour</button><span class="sp"></span>
+ <button id="update" hidden>Mettre à jour</button><button id="imp">Importer</button><button id="exp">Exporter</button>
+ <button onclick="api.hide()" title="Masquer (Alt+D)">—</button><button onclick="api.quit()" title="Quitter">✕</button>
+</header>
+<main id="home"><svg id="map" viewBox="0 0 1024 1024"></svg>
+ <div class="rail glass"><div class="card" id="agCard"><button data-pick-list="agent" title="Changer d’agent"></button></div><i class="sep"></i>
+  <div id="abs"></div><button id="fav" title="Favoris">♥</button><span class="grow"></span><button id="add"></button><small>Création</small></div>
+ <div class="head"><div class="card" id="mapCard"><button data-pick-list="map" title="Changer de map">⇄</button></div><div id="sub"></div>
+  <div class="row seg"><button data-side="attaque">Attaque</button><button data-side="défense">Défense</button></div></div>
+ <div class="tools"><div class="row seg"><button data-view="end">Arrivées</button><button data-view="start">Départs</button></div>
+  <div id="goalBar" class="tools" style="position:static;width:auto"></div><button id="sort" hidden></button></div>
+ <div class="foot"><span id="hint"></span><button id="caps" hidden></button></div>
+ <select id="mapSel" hidden></select><select id="agSel" hidden></select>
+ <div id="picker" class="glass" hidden><header><b id="pTitle"></b><button id="pClose">✕</button></header><div id="grid"></div></div>
+</main>
+<main id="detail" hidden><div id="view"></div><aside>
+ <div class="row"><button data-tab="video">Vidéo</button><button data-tab="image">Image</button></div>
+ <div id="posBox"></div>
+ <svg id="mini" viewBox="0 0 1024 1024"></svg>
+ <h3 id="title"></h3><p id="desc"></p><div id="goalPick" class="goals"></div>
+ <button id="edit">Modifier</button><button id="star"></button><button id="del">Supprimer</button></aside></main>
+<dialog id="dlg"><form method="dialog">
+<div class="dl">
+ <div class="row"><button type="button" data-dest="aim">Screens de visée</button><button type="button" data-dest="pos">Screen de position</button></div>
+ <small>Ctrl+V : coller. Clic : rond. Glisser : trait. Molette : zoom. Clic droit glissé : se déplacer.</small>
+ <div class="tabs" id="thumbs"></div><div id="editor"></div>
+ <label>Taille du rond <input type="range" id="size" min="1" max="15" step="0.5" value="4"></label>
+ <div class="row"><button type="button" data-pick="image">Importer une image</button><button type="button" id="rmImg">Retirer ce screen</button><button type="button" data-pick="video">Vidéo</button></div>
+</div>
+<div class="dr">
+ <h4>Compétence</h4><div class="tabs" id="abPick"></div><div id="goalForm" class="goals"></div><h4>Tirs et côté</h4><select id="fAb" hidden></select>
+ <div class="row"><select id="fShots"><option value="1">1 tir</option><option value="2">2 tirs (x2)</option><option value="3">3 tirs (x3)</option></select><select id="fSide"><option value="attaque">Attaque</option><option value="défense">Défense</option></select></div>
+ <div id="tech"></div>
+ <h4>Description</h4><textarea id="fDesc" rows="5" placeholder="Description (se remplit avec les boutons, complète-la librement)"></textarea>
+ <button type="button" id="move">Redessiner la trajectoire</button>
+</div>
+<div class="row"><button value="ok">Enregistrer (Ctrl+Entrée)</button><button value="no" formnovalidate>Annuler</button></div>
+</form></dialog>
+<script src="app.js"></script></html>

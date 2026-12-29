@@ -1,0 +1,52 @@
+# Lineup Overlay
+
+Overlay Windows pour créer, trier et retrouver ses lineups Valorant en jeu.
+
+**[Télécharger la dernière version](https://github.com/LeckDev/ValorantLineup/releases/latest)** (`LineupOverlay-Setup.exe`)
+
+L'installateur n'est pas signé : si SmartScreen s'affiche, clique sur « Informations complémentaires » puis « Exécuter quand même ». Ensuite, l'application se met à jour seule : un bouton « Mettre à jour » apparaît quand une version est prête.
+
+## Utilisation
+
+Valorant doit être en **plein écran fenêtré**.
+
+| Touche | Action |
+|---|---|
+| Alt + D | Afficher / masquer l'overlay |
+| F7 | Capturer la position (mode création) |
+| F8 | Capturer la visée (mode création) |
+| F9 | Passer à la lineup suivante (mode création) |
+| F6 | Supprimer le dernier screen (mode création) |
+
+En mode création (✎) : clic pour le départ, Maj + clic pour chaque rebond, clic pour l'arrivée.
+
+L'application est livrée sans lineups. Les tiennes restent sur ton PC, dans `%APPDATA%\lineup-overlay` ; « Exporter » en fait une sauvegarde à partager.
+
+## Développement
+
+Il faut [Node.js](https://nodejs.org) 22 ou plus récent et [Git](https://git-scm.com).
+
+```
+git clone https://github.com/LeckDev/ValorantLineup.git
+cd ValorantLineup
+npm install
+npm start
+```
+
+Quitte d'abord l'application installée : une seule instance peut tourner. `npm start` utilise tes vraies lineups, donc fais un export avant de gros changements. Après une modification de l'interface, **Ctrl + R** suffit ; pour `main.js` ou `preload.js`, relance `npm start`.
+
+- `npm test` : teste l'interface
+- `npm run dist` : fabrique l'installateur dans `dist/`
+
+## Publier une version
+
+```
+npm version patch
+git push --follow-tags
+```
+
+GitHub teste, fabrique l'installateur et le publie dans les Releases. Les applications déjà installées le proposent ensuite.
+
+---
+
+Projet non officiel, sans lien avec Riot Games et non approuvé par Riot Games. Images des maps et agents : [valorant-api.com](https://valorant-api.com).
