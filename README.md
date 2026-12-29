@@ -45,6 +45,8 @@ npm version patch
 git push --follow-tags
 ```
 
+Sans terminal : change `version` dans `package.json`, puis crée une Release sur GitHub avec le tag correspondant (`v1.2.0` pour `1.2.0`).
+
 GitHub teste, fabrique l'installateur et le publie dans les Releases. Les applications déjà installées le proposent ensuite.
 
 ---
