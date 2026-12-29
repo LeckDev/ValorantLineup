@@ -21,6 +21,9 @@ const agent = () => agents.find(a => a.uuid === $('#agSel').value);
 const ability = slot => agent().abilities.find(a => a.slot === slot);
 // Intentions proposées selon l'agent et le sort ; rien ne s'affiche pour les autres
 const GOALS = { Sova: [[/électro/i, ['Anti-trap', 'Anti-rush', 'Post-plant']], [/reconnaissance/i, ['Info', 'Retake']]] };
+// Texte affiché quand il diffère de la valeur enregistrée dans les lineups
+const GOAL_LABELS = { 'Anti-rush': 'Damage' };
+const goalLabel = name => GOAL_LABELS[name] || name;
 const goalsFor = slot => (GOALS[agent().displayName] || []).find(([re]) => re.test(ability(slot)?.displayName || ''))?.[1] || [];
 const pool = () => data.filter(l => l.map === map().uuid && l.agent === agent().uuid && l.side === S.side);
 // Une intention remplace le filtre de compétences : elle désigne déjà le sort
@@ -147,7 +150,7 @@ function render() {
   $('#mapCard').dataset.name = map().displayName; $('#agCard').dataset.name = agent().displayName;
   $('#mapCard').style.backgroundImage = `url(${map().listViewIcon})`;
   $('#agCard').style.backgroundImage = `url(${agent().displayIcon})`;
-  $('#sub').textContent = [agent().displayName, (S.goal ? `${ability(S.goal.ab).displayName} (${S.goal.name})` : agent().abilities.filter(a => S.abs.has(a.slot)).map(a => a.displayName).join(', ')) || 'Toutes les compétences'].join(' · ');
+  $('#sub').textContent = [agent().displayName, (S.goal ? `${ability(S.goal.ab).displayName} (${goalLabel(S.goal.name)})` : agent().abilities.filter(a => S.abs.has(a.slot)).map(a => a.displayName).join(', ')) || 'Toutes les compétences'].join(' · ');
   $$('[data-side]').forEach(b => b.classList.toggle('on', b.dataset.side === S.side));
   $('#fav').classList.toggle('on', S.fav);
   $('#abs').replaceChildren(...agent().abilities.map(a => {
@@ -228,7 +231,7 @@ function render() {
 }
 function goalButton(name, on, click) {
   const b = document.createElement('button');
-  b.type = 'button'; b.textContent = name; b.className = on ? 'on' : ''; b.onclick = click;
+  b.type = 'button'; b.textContent = goalLabel(name); b.className = on ? 'on' : ''; b.onclick = click;
   return b;
 }
 function drawGoalBar() {

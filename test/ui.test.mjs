@@ -80,7 +80,7 @@ test('le tri rapide passe toutes les lineups puis alimente les filtres', async (
 test('créer une lineup enregistre sort, intention et description', async () => {
   await page.click('#add'); await click(350, 500); await click(600, 600);
   await page.click('#abPick button:has-text("Électroflèche")');
-  await page.click('#goalForm button:has-text("Anti-rush")');
+  await page.click('#goalForm button:has-text("Damage")');
   await page.locator('#tech .tabs').first().getByText('2', { exact: true }).click();
   await page.click('[value=ok]');
   await page.waitForFunction(() => window.saved);
