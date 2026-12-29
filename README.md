@@ -12,7 +12,8 @@ Valorant doit être en **plein écran fenêtré**.
 
 | Touche | Action |
 |---|---|
-| Alt + D | Afficher / masquer l'overlay |
+| Alt + D | Afficher l'overlay ou le ramener devant ; le masquer s'il est déjà actif |
+| Alt + S | Afficher / masquer l'overlay par-dessus le jeu sans le quitter (la souris reste au jeu) |
 | F7 | Capturer la position (mode création) |
 | F8 | Capturer la visée (mode création) |
 | F9 | Passer à la lineup suivante (mode création) |

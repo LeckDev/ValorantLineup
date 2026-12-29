@@ -11,24 +11,51 @@ const user32 = require('koffi').load('user32.dll');
 const GetForegroundWindow = user32.func('void * __stdcall GetForegroundWindow()');
 const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(void *h)');
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void *h, _Out_ uint8_t *buf, int max)');
-let game = null, bound = false, watcher;
+const SetWindowPos = user32.func('bool __stdcall SetWindowPos(void *h, intptr_t after, int x, int y, int w, int h2, uint32_t flags)');
+const ShowWindow = user32.func('bool __stdcall ShowWindow(void *h, int cmd)');
+let watcher;
 function inGame() {
   const h = GetForegroundWindow();
   if (!h) return false;
   const buf = Buffer.alloc(512);
-  const ok = buf.toString('utf16le', 0, GetWindowTextW(h, buf, 256) * 2).trim() === 'VALORANT';
-  if (ok) game = h;
-  return ok;
+  return buf.toString('utf16le', 0, GetWindowTextW(h, buf, 256) * 2).trim() === 'VALORANT';
 }
-function show() { if (win.isMinimized()) win.restore(); win.show(); win.setAlwaysOnTop(true, 'screen-saver'); win.focus(); }
+const shown = () => !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+const handle = () => win.getNativeWindowHandle().readBigInt64LE();
+// Change l'ordre d'affichage sans déplacer la fenêtre ni prendre le focus
+const TOPMOST = -1, NORMAL = -2;
+const place = after => SetWindowPos(handle(), after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+let peeking = false, back = null; // back : fenêtre à retrouver quand on masque
+// Alt+D : fenêtre classique, ramenée devant tout puis libre de passer derrière au prochain clic ailleurs
+function show() {
+  if (!win.isFocused()) back = GetForegroundWindow();
+  peeking = false;
+  if (win.isMinimized()) win.restore();
+  place(TOPMOST); place(NORMAL);
+  win.show(); win.focus();
+}
+// Alt+S : reste au-dessus du jeu en lui laissant le focus : pas d'alt-tab, mais la souris reste au jeu
+function peek() {
+  peeking = true;
+  const front = GetForegroundWindow();
+  if (!shown()) ShowWindow(handle(), 4); // SW_SHOWNOACTIVATE
+  place(TOPMOST);
+  if (front && win.isFocused()) SetForegroundWindow(front); // sécurité si Windows a quand même activé l'overlay
+}
 function hide() {
-  // Rendre le focus au jeu avant de masquer, sans animation de réduction
-  if (game && win.isFocused()) SetForegroundWindow(game);
-  win.minimize(); // réduit : l’icône reste dans la barre des tâches
+  // Rendre le focus à la fenêtre précédente, puis réduire sans rien activer (SW_SHOWMINNOACTIVE) :
+  // après une réduction normale, le prochain Alt+S prendrait le focus au jeu
+  if (!win.isFocused() || (back && SetForegroundWindow(back))) ShowWindow(handle(), 7);
+  else win.minimize();
 }
-function toggle() { if (win.isVisible() && !win.isMinimized()) hide(); else if (inGame()) show(); }
-// Alt+D n'est réservé que quand Valorant est au premier plan (ou l'overlay affiché)
+const overlayKeys = {
+  'Alt+D': () => { if (shown() && win.isFocused()) hide(); else if (shown() || inGame()) show(); },
+  'Alt+S': () => { if (shown() && (peeking || win.isFocused())) hide(); else if (inGame()) peek(); }
+};
+// Raccourcis réservés seulement quand ils servent : Alt+D en jeu ou overlay ouvert (même derrière), Alt+S en jeu ou overlay devant
 function watch() {
+  // Un clic dans le jeu peut le faire repasser devant : avec Alt+S, l'overlay reste au premier plan
+  if (peeking && shown() && !win.isFocused()) place(TOPMOST);
   const playing = creation && inGame();
   // Le flux reste ouvert 2 minutes après avoir quitté le jeu, pour être prêt au retour
   if (playing) { lastPlayed = Date.now(); if (!streaming) startStream(); }
@@ -37,9 +64,8 @@ function watch() {
     capturing = playing;
     for (const [k, fn] of Object.entries(captureKeys)) playing ? globalShortcut.register(k, fn) : globalShortcut.unregister(k);
   }
-  const want = inGame() || (win.isVisible() && !win.isMinimized());
-  if (want && !bound) bound = globalShortcut.register('Alt+D', toggle);
-  else if (!want && bound) { globalShortcut.unregister('Alt+D'); bound = false; }
+  const wanted = { 'Alt+D': inGame() || shown(), 'Alt+S': inGame() || (shown() && (peeking || win.isFocused())) };
+  for (const [k, want] of Object.entries(wanted)) if (want !== globalShortcut.isRegistered(k)) want ? globalShortcut.register(k, overlayKeys[k]) : globalShortcut.unregister(k);
 }
 if (!app.requestSingleInstanceLock()) app.exit();
 app.on('second-instance', () => show());
@@ -47,13 +73,15 @@ app.on('second-instance', () => show());
 app.whenReady().then(() => {
   win = new BrowserWindow({ width: 1400, height: 860, frame: false, backgroundColor: '#15121d',
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-  win.setAlwaysOnTop(true, 'screen-saver');
   win.loadFile(path.join(__dirname, 'index.html'));
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
   grabber.loadFile(path.join(__dirname, 'capture.html'));
   win.on('closed', () => { clearInterval(watcher); app.quit(); });
-  win.on('minimize', () => win.webContents.send('hidden'));
+  // Différé : ces événements arrivent pendant un appel à user32, en relancer un aussitôt fait planter l'application
+  const later = fn => setTimeout(() => { if (!win.isDestroyed()) fn(); }, 0);
+  win.on('blur', () => later(() => { back = GetForegroundWindow(); if (peeking && shown()) place(TOPMOST); }));
+  win.on('minimize', () => { peeking = false; later(() => { if (!peeking) place(NORMAL); }); win.webContents.send('hidden'); });
   watcher = setInterval(watch, 250);
   win.webContents.once('did-finish-load', checkUpdates);
 });
