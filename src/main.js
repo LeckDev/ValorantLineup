@@ -11,7 +11,7 @@ const user32 = require('koffi').load('user32.dll');
 const GetForegroundWindow = user32.func('void * __stdcall GetForegroundWindow()');
 const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(void *h)');
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void *h, _Out_ uint8_t *buf, int max)');
-let game = null, bound = false;
+let game = null, bound = false, watcher;
 function inGame() {
   const h = GetForegroundWindow();
   if (!h) return false;
@@ -52,16 +52,16 @@ app.whenReady().then(() => {
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
   grabber.loadFile(path.join(__dirname, 'capture.html'));
-  win.on('closed', () => app.quit());
+  win.on('closed', () => { clearInterval(watcher); app.quit(); });
   win.on('minimize', () => win.webContents.send('hidden'));
-  setInterval(watch, 250);
+  watcher = setInterval(watch, 250);
   win.webContents.once('did-finish-load', checkUpdates);
 });
 // Mises à jour : téléchargées depuis les Releases GitHub, installées sur demande ou à la fermeture
 function checkUpdates() {
   if (!app.isPackaged) return;
   const { autoUpdater } = require('electron-updater');
-  autoUpdater.on('update-downloaded', info => win.webContents.send('update', info.version));
+  autoUpdater.on('update-downloaded', info => { if (!win.isDestroyed()) win.webContents.send('update', info.version); });
   autoUpdater.on('error', e => console.error('Mise à jour :', e.message));
   ipcMain.on('installUpdate', () => autoUpdater.quitAndInstall(true, true));
   const check = () => autoUpdater.checkForUpdates().catch(() => {}); // hors ligne : on réessaiera
@@ -69,6 +69,8 @@ function checkUpdates() {
   setInterval(check, 4 * 3600 * 1000);
 }
 app.on('window-all-closed', () => app.quit());
+// Arrêtée avant que les fenêtres disparaissent, sinon elle échoue sur une fenêtre détruite et bloque la fermeture
+app.on('before-quit', () => clearInterval(watcher));
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
 // Captures prises en jeu (F7 position, F8 visée, F9 lineup suivante), en file d'attente
@@ -76,7 +78,7 @@ const queueFile = () => path.join(dir(), 'captures.json');
 const queue = () => fs.existsSync(queueFile()) ? JSON.parse(fs.readFileSync(queueFile(), 'utf8')) : [];
 function setQueue(q) {
   fs.writeFileSync(queueFile(), JSON.stringify(q));
-  win.webContents.send('captures', q.length);
+  if (!win.isDestroyed()) win.webContents.send('captures', q.length);
 }
 let grabber, streaming = false, lastPlayed = 0;
 async function startStream() {
