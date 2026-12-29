@@ -48,10 +48,10 @@ app.whenReady().then(() => {
   win = new BrowserWindow({ width: 1400, height: 860, frame: false, backgroundColor: '#15121d',
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.loadFile('index.html');
+  win.loadFile(path.join(__dirname, 'index.html'));
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
-  grabber.loadFile('capture.html');
+  grabber.loadFile(path.join(__dirname, 'capture.html'));
   win.on('closed', () => app.quit());
   win.on('minimize', () => win.webContents.send('hidden'));
   setInterval(watch, 250);
