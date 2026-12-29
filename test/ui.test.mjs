@@ -108,3 +108,13 @@ test('le bouton de mise à jour apparaît quand une version est prête', async (
   await page.evaluate(() => updateReady('9.9.9')); await page.click('#update');
   assert.ok(await page.evaluate(() => installed)); assert.deepEqual(errors, []);
 });
+test('exporter et importer affichent leur résultat ou leur erreur', async () => {
+  const says = async (sel, fn) => { await page.evaluate(fn); const d = page.waitForEvent('dialog'); page.click(sel); const m = await d; const t = m.message(); await m.accept(); await page.waitForFunction(() => !document.querySelector('#exp').disabled); return t; };
+  assert.equal(await says('#exp', () => { api.exportAll = async d => ({ count: d.length, size: 5e6, missing: 0 }); }), 'Export terminé : 6 lineups (5 Mo).');
+  assert.equal(await says('#exp', () => { api.exportAll = async () => { throw new Error("Error invoking remote method 'export': Error: disque plein"); }; }), 'Export impossible : disque plein');
+  assert.equal(await says('#imp', () => { api.importAll = async () => { throw new Error('fichier incomplet'); }; }), 'Import impossible : fichier incomplet');
+  assert.equal(await page.evaluate(() => data.length), 6);
+  assert.equal(await says('#imp', () => { api.importAll = async () => ({ all: [...data, { ...data[0], id: 99 }], added: 1, skipped: 6 }); }), 'Import terminé : 1 lineup ajoutée, 6 déjà présentes.');
+  assert.equal(await page.evaluate(() => data.length), 7);
+  assert.equal(await page.innerText('#exp'), 'Exporter'); assert.deepEqual(errors, []);
+});

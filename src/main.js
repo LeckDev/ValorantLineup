@@ -151,11 +151,13 @@ ipcMain.on('creation', (_, on) => creation = on);
 ipcMain.handle('captures', () => queue());
 ipcMain.handle('consume', () => setQueue(queue().slice(1)));
 ipcMain.handle('clearCaptures', () => setQueue([]));
-ipcMain.handle('load', () => fs.existsSync(db()) ? JSON.parse(fs.readFileSync(db(), 'utf8')) : []);
-ipcMain.handle('save', (_, data) => {
+ipcMain.handle('load', () => readDb());
+const readDb = () => fs.existsSync(db()) ? JSON.parse(fs.readFileSync(db(), 'utf8')) : [];
+function writeDb(data) {
   fs.writeFileSync(db() + '.tmp', JSON.stringify(data, null, 1));
   fs.renameSync(db() + '.tmp', db());
-});
+}
+ipcMain.handle('save', (_, data) => writeDb(data));
 ipcMain.handle('pick', async (_, type) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [
     { name: type, extensions: type === 'image' ? ['png','jpg','jpeg','webp'] : ['mp4','webm'] }] });
@@ -173,32 +175,26 @@ ipcMain.handle('paste', (_, bytes) => {
   fs.writeFileSync(dest, Buffer.from(bytes));
   return pathToFileURL(dest).href;
 });
-// Export : un seul fichier, images et vidéos incluses
-const mapMedia = (list, fn) => list.map(l => ({ ...l, pos: l.pos && fn(l.pos), video: l.video && fn(l.video),
-  images: (l.images || (l.image ? [{ url: l.image, dots: [] }] : [])).map(i => ({ ...i, url: fn(i.url) })) }));
+// Export et import : un seul fichier, images et vidéos incluses (voir share.js)
+const share = require('./share');
 const filters = [{ name: 'Lineups', extensions: ['lineups'] }];
 ipcMain.handle('export', async (_, data) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: 'mes-lineups.lineups', filters });
-  if (r.canceled) return;
-  const pack = url => ({ ext: path.extname(url), b64: fs.readFileSync(require('url').fileURLToPath(url)).toString('base64') });
-  fs.writeFileSync(r.filePath, JSON.stringify(mapMedia(data, pack)));
+  return r.canceled ? null : share.exportTo(r.filePath, data);
 });
 ipcMain.handle('import', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters });
   if (r.canceled) return null;
-  const media = path.join(dir(), 'media');
-  fs.mkdirSync(media, { recursive: true });
-  const unpack = f => {
-    if (!/^\.(png|jpe?g|webp|mp4|webm)$/i.test(f.ext)) throw new Error('type refusé');
-    const dest = path.join(media, require('crypto').randomUUID() + f.ext);
-    fs.writeFileSync(dest, Buffer.from(f.b64, 'base64'));
-    return pathToFileURL(dest).href;
-  };
-  const incoming = mapMedia(JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')), unpack);
-  const current = fs.existsSync(db()) ? JSON.parse(fs.readFileSync(db(), 'utf8')) : [];
-  const all = [...current, ...incoming.filter(l => !current.some(c => c.id === l.id))];
-  fs.writeFileSync(db(), JSON.stringify(all, null, 1));
-  return all;
+  const { added, skipped, undo } = await share.importFrom(r.filePaths[0], path.join(dir(), 'media'), readDb().map(l => l.id));
+  try {
+    // Relu après l'extraction : une lineup enregistrée entre-temps est gardée. Les lineups existantes ne changent jamais
+    const all = [...readDb(), ...added];
+    if (added.length) {
+      if (fs.existsSync(db())) fs.copyFileSync(db(), path.join(dir(), 'lineups.avant-import.json'));
+      writeDb(all);
+    }
+    return { all, added: added.length, skipped };
+  } catch (e) { undo(); throw e; }
 });
 ipcMain.on('hide', () => hide());
 ipcMain.on('quit', () => app.quit());

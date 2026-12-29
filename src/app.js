@@ -597,13 +597,27 @@ $('#dlg').onkeydown = e => { if (e.ctrlKey && e.key === 'Enter') { e.preventDefa
 // Une nouvelle version a été téléchargée en arrière-plan : le bouton redémarre l'application dessus
 api.onUpdate(version => { $('#update').hidden = false; $('#update').title = `Installer la version ${version} et redémarrer`; });
 $('#update').onclick = () => api.installUpdate();
-$('#exp').onclick = () => api.exportAll(data);
-$('#imp').onclick = async () => {
-  try {
-    const all = await api.importAll();
-    if (all) { data = all; data.forEach(toOneSide); close(); }
-  } catch (e) { alert('Import impossible : fichier invalide.'); }
-};
+// Export et import peuvent durer : le bouton indique que c'est en cours, puis le résultat s'affiche
+async function transfer(button, busy, failed, run) {
+  const label = button.textContent;
+  $('#exp').disabled = $('#imp').disabled = true; button.textContent = busy;
+  let message;
+  try { message = await run(); }
+  catch (e) { message = `${failed} : ${e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, '')}`; }
+  button.textContent = label; $('#exp').disabled = $('#imp').disabled = false;
+  if (message) alert(message);
+}
+const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+$('#exp').onclick = () => transfer($('#exp'), 'Export…', 'Export impossible', async () => {
+  const r = await api.exportAll(data);
+  return r && `Export terminé : ${plural(r.count, 'lineup')} (${Math.max(1, Math.round(r.size / 1e6))} Mo).` + (r.missing ? `\n${plural(r.missing, 'image')} introuvable${r.missing > 1 ? 's' : ''} sur le disque.` : '');
+});
+$('#imp').onclick = () => transfer($('#imp'), 'Import…', 'Import impossible', async () => {
+  const r = await api.importAll();
+  if (!r) return;
+  if (r.added) { data = r.all; data.forEach(toOneSide); draft = null; if ($('#dlg').open) $('#dlg').close('no'); close(); }
+  return `Import terminé : ${plural(r.added, 'lineup')} ajoutée${r.added > 1 ? 's' : ''}, ${r.skipped} déjà présente${r.skipped > 1 ? 's' : ''}.`;
+});
 $('#agSel').onchange = () => { restore(); reset(); };
 $('#back').onclick = close;
 $('#star').onclick = async () => { cur.fav = !cur.fav; await api.save(data); show(); };
