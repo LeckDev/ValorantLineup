@@ -7,6 +7,7 @@ Overlay Electron pour Windows : lineups Valorant. L'utilisateur parle français 
 - `src/preload.js` : pont `window.api` entre l'interface et `main.js`
 - `src/share.js` : export et import des lineups avec leurs images, sans dépendre d'Electron
 - `src/index.html`, `src/style.css`, `src/app.js` : interface, sans framework ni étape de build
+- `src/callouts.js` : noms de zones de la communauté et leur position, par map ; à défaut, ceux de l'API
 - `src/keys.js` : liste et règles des raccourcis, partagées avec `main.js` ; `src/options.js` : fenêtre d'options. Les raccourcis modifiés sont dans `settings.json`
 - `src/panel.html`, `src/panel.js` : vignette affichée par-dessus le jeu (position et résultat, puis visée) ; `src/mark.js` : dessin des repères, partagé avec l'interface
 - `src/map.html`, `src/map.js` : vignette de la map en jeu, affichée quand Alt est relâché seul (`watchAlt()` lit l'état d'Alt et de Tab avec `GetAsyncKeyState`, sans hook clavier) ; c'est une copie de `#map` envoyée par `mapView()` (`src/app.js`), les filtres restent dans l'interface

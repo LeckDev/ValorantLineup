@@ -18,7 +18,7 @@ const SHORTCUTS = [
   { id: 'side', key: 'E', group: 'Filtres (sur la map)', label: 'Attaque ↔ Défense' },
   { id: 'fav', key: 'F', group: 'Filtres (sur la map)', label: 'Favoris' },
   // Une par intention de GOALS (app.js)
-  { id: 'goal:Anti-trap', key: '1', group: 'Filtres (sur la map)', label: 'Anti-trap' },
+  { id: 'goal:Anti-trap', key: '1', group: 'Filtres (sur la map)', label: 'Utility' },
   { id: 'goal:Anti-rush', key: '2', group: 'Filtres (sur la map)', label: 'Damage' },
   { id: 'goal:Post-plant', key: '3', group: 'Filtres (sur la map)', label: 'Post-plant' },
   { id: 'goal:Info', key: '4', group: 'Filtres (sur la map)', label: 'Info' },

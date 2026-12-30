@@ -23,7 +23,7 @@ Valorant doit être en **plein écran fenêtré**.
 | F10 | Passer à la lineup suivante (mode création) |
 | F6 | Supprimer le dernier screen (mode création) |
 | A / E / F | Sur la map : arrivées ou départs / attaque ou défense / favoris |
-| 1 à 5 | Sur la map : Anti-trap, Damage, Post-plant, Info, Retake |
+| 1 à 5 | Sur la map : Utility, Damage, Post-plant, Info, Retake |
 
 Tous ces raccourcis se changent dans les options (**⚙**).
 

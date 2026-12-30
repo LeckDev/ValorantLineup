@@ -22,7 +22,7 @@ const ability = slot => agent().abilities.find(a => a.slot === slot);
 // Intentions proposées selon l'agent et le sort ; rien ne s'affiche pour les autres
 const GOALS = { Sova: [[/électro/i, ['Anti-trap', 'Anti-rush', 'Post-plant']], [/reconnaissance/i, ['Info', 'Retake']]] };
 // Texte affiché quand il diffère de la valeur enregistrée dans les lineups
-const GOAL_LABELS = { 'Anti-rush': 'Damage' };
+const GOAL_LABELS = { 'Anti-trap': 'Utility', 'Anti-rush': 'Damage' };
 const goalLabel = name => GOAL_LABELS[name] || name;
 const goalsFor = slot => (GOALS[agent().displayName] || []).find(([re]) => re.test(ability(slot)?.displayName || ''))?.[1] || [];
 const pool = () => data.filter(l => l.map === map().uuid && l.agent === agent().uuid && l.side === S.side);
@@ -62,20 +62,26 @@ const line = (p, l, color = COLORS[0]) => {
 const base = svg => {
   svg.innerHTML = '';
   const m = map();
-  const px = c => (c.location.y * m.xMultiplier + m.xScalarToAdd) * 1024, py = c => (c.location.x * m.yMultiplier + m.yScalarToAdd) * 1024;
-  const sp = (m.callouts || []).find(c => c.regionName === 'Spawn' && c.superRegionName === 'Attacker Side');
-  rot = sp ? Math.round((90 - Math.atan2(py(sp) - 512, px(sp) - 512) * 180 / Math.PI) / 90) * 90 : 0;
+  const known = CALLOUTS[m.uuid] || {};
+  const zones = (m.callouts || []).flatMap(c => {
+    const r = c.regionName, s = c.superRegionName, own = known[s + '/' + r];
+    if (own === null) return [];
+    const type = r === 'Site' ? 'site' : r === 'Spawn' ? s : '';
+    if (own) return [{ type, name: own[0], x: own[1], y: own[2] }];
+    // Map ou zone absente de CALLOUTS : nom et position de l'API, en coordonnées de jeu (axes inversés sur la minimap)
+    return [{ type, name: r === 'Site' ? s : r === 'Spawn' ? s.replace(' Side', '') + ' Spawn'
+      : s === 'Mid' ? (/^(Top|Bottom)$/.test(r) ? r + ' Mid' : r) : s + ' ' + r,
+      x: (c.location.y * m.xMultiplier + m.xScalarToAdd) * 1024, y: (c.location.x * m.yMultiplier + m.yScalarToAdd) * 1024 }];
+  });
+  const sp = zones.find(z => z.type === 'Attacker Side');
+  rot = sp ? Math.round((90 - Math.atan2(sp.y - 512, sp.x - 512) * 180 / Math.PI) / 90) * 90 : 0;
   if (S.side === 'défense') rot += 180; // spawn attaquant en haut
   const world = el('g', { class: 'world', transform: `rotate(${rot} 512 512)` }, svg);
   el('image', { href: m.displayIcon, width: 1024, height: 1024 }, world);
-  for (const c of m.callouts || []) {
-    const r = c.regionName, s = c.superRegionName, site = r === 'Site';
-    const name = site ? s : r === 'Spawn' ? s.replace(' Side', '') + ' Spawn'
-      : s === 'Mid' ? (/^(Top|Bottom)$/.test(r) ? r + ' Mid' : r) : s + ' ' + r;
-    // L'API donne des coordonnées de jeu : les axes sont inversés sur la minimap
-    const t = el('text', { x: px(c), y: py(c), transform: `rotate(${-rot} ${px(c)} ${py(c)})`, 'text-anchor': 'middle', 'dominant-baseline': 'middle',
-      'font-size': site ? 34 : 13, 'font-weight': 700, 'pointer-events': 'none', stroke: '#10131c', 'stroke-width': 3, 'paint-order': 'stroke',
-      fill: name === 'Attacker Spawn' ? '#ff5a67' : name === 'Defender Spawn' ? '#7ee08a' : '#fff' }, world);
+  for (const { type, name, x, y } of zones) {
+    const t = el('text', { x, y, transform: `rotate(${-rot} ${x} ${y})`, 'text-anchor': 'middle', 'dominant-baseline': 'middle',
+      'font-size': type === 'site' ? 34 : 13, 'font-weight': 700, 'pointer-events': 'none', stroke: '#10131c', 'stroke-width': 3, 'paint-order': 'stroke',
+      fill: type === 'Attacker Side' ? '#ff5a67' : type === 'Defender Side' ? '#7ee08a' : '#fff' }, world);
     t.textContent = name;
   }
   return world;

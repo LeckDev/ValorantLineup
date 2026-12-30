@@ -16,14 +16,18 @@ function frame(dots, w, h, screenW, ratio) {
   const at = (mid, size, full) => Math.min(Math.max(0, mid * k - size / 2), Math.max(0, full * k - size));
   return { width: screenW * k, height: screenH * k, x: at((x0 + x1) / 2, w, screenW), y: at((y0 + y1) / 2, h, screenH) };
 }
-// « 1 : … » et « 2 : … » vont sur le tir correspondant, le reste sous les images
+// Consignes de chaque screen : « 1 : … » et « 2 : … » vont sur le tir correspondant, le reste sous les images.
+// Des tirs qui partagent le même repère n'ont qu'un screen : les étapes en trop restent ensemble sous le dernier
 function captions(desc, n) {
-  const shots = Array(n).fill(''), rest = [];
-  for (const s of (desc || '').split('\n').filter(s => s.trim())) {
-    const m = n > 1 && /^\s*(\d)\s*:\s*(.*)$/.exec(s);
-    if (m && +m[1] >= 1 && +m[1] <= n && !shots[m[1] - 1]) shots[m[1] - 1] = m[2]; else rest.push(s);
+  const shots = Array.from({ length: n }, () => []), rest = [], seen = new Set();
+  const lines = (desc || '').split('\n').filter(s => s.trim()), step = s => /^\s*([1-9])\s*:\s*(.*)$/.exec(s);
+  const numbered = n > 1 || lines.filter(step).length > 1;
+  for (const s of lines) {
+    const m = numbered && step(s);
+    if (m && !seen.has(m[1])) { seen.add(m[1]); shots[Math.min(m[1], n) - 1].push(`${m[1]} · ${m[2]}`); } else rest.push(s);
   }
-  if (n === 1) shots[0] = rest.shift() || '';
+  if (n > 1) shots.forEach((s, i) => { if (!s.length) s.push(`${i + 1} · `); });
+  else if (!shots[0].length && rest.length) shots[0].push(rest.shift());
   return { shots, rest: rest.join('\n') };
 }
 const load = url => new Promise(done => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
@@ -38,7 +42,6 @@ async function draw({ images, desc, title, pos, result, pageKey }) {
   fulls.className = 'fulls';
   images.forEach((img, i) => {
     const zoom = add(panel, 'div', { className: 'zoom' }); zoom.style.height = h + 'px';
-    const caption = (n > 1 ? `${i + 1} · ` : '') + text.shots[i];
     if (pics[i]) {
       const f = frame(img.dots || [], w, h, innerWidth / WIDTH, pics[i].naturalWidth / pics[i].naturalHeight);
       const shot = add(zoom, 'div', { className: 'shot' });
@@ -49,11 +52,11 @@ async function draw({ images, desc, title, pos, result, pageKey }) {
       Object.assign(add(full, 'b').style, { left: f.x / f.width * 100 + '%', top: f.y / f.height * 100 + '%', width: w / f.width * 100 + '%', height: h / f.height * 100 + '%' });
       if (n > 1) add(full, 'span', { textContent: i + 1 });
     }
-    if (caption) add(panel, 'p', { textContent: caption, className: caption.length > 32 ? 'long' : '' });
+    for (const caption of text.shots[i]) add(panel, 'p', { textContent: caption, className: caption.length > 32 ? 'long' : '' });
   });
   panel.append(fulls);
   const foot = add(panel, 'footer');
-  const extra = [n ? '' : text.shots[0], text.rest].filter(Boolean).join('\n');
+  const extra = [...(n ? [] : text.shots[0]), text.rest].filter(Boolean).join('\n');
   if (extra) add(foot, 'div', { textContent: extra });
   const other = name => places.some(Boolean) && pageKey ? ` · ${pageKey} : ${name}` : '';
   add(foot, 'small', { textContent: title + other('position') });

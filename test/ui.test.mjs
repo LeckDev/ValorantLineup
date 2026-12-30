@@ -144,6 +144,15 @@ test('le panneau montre les deux tirs ensemble, chacun avec sa consigne', async 
   assert.match(await page.innerText('footer'), /Vite/); assert.equal(await count('.full'), 2); assert.ok(await marksInside());
   assert.ok(await page.evaluate(() => document.querySelector('#panel').getBoundingClientRect().bottom <= innerHeight)); assert.deepEqual(errors, []);
 });
+test('deux tirs sur le même repère : les deux consignes restent ensemble sous le seul screen', async () => {
+  const url = 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'><path d='M0 0H1920V1080H0Z' fill='#456'/></svg>"), img = { url, dots: [{ x: 50, y: 50, r: 2 }] };
+  await openPanel({ title: 'Électroflèche', desc: '1 : 1 charge\n2 : 1 charge\nVite', images: [img] });
+  assert.deepEqual(await page.locator('#panel p').allInnerTexts(), ['1 · 1 charge', '2 · 1 charge']); assert.match(await page.innerText('footer'), /^Vite/);
+  assert.ok(await page.evaluate(() => { const b = s => document.querySelector(s).getBoundingClientRect(); return b('p + p').bottom <= b('.fulls').top + 1 && b('#panel').bottom <= innerHeight; }));
+  await page.evaluate(img => show({ title: 'x', desc: '1 : a\n2 : b\n3 : c', images: [img, img] }), img);
+  assert.deepEqual(await page.locator('#panel p').allInnerTexts(), ['1 · a', '2 · b', '3 · c']);
+  await page.evaluate(img => show({ title: 'x', desc: '1 : a\n2 : b', images: [] }), img); assert.match(await page.innerText('footer'), /1 · a\s+2 · b/); assert.deepEqual(errors, []);
+});
 test('le panneau reste lisible sans image ou avec une image introuvable', async () => {
   await openPanel({ title: 'x', desc: '3 charges', images: [] }); assert.match(await page.innerText('#panel'), /3 charges/);
   await page.evaluate(() => show({ title: 'x', desc: '1 charge', images: [{ url: 'file:///absente.png', dots: [] }] }));
@@ -236,4 +245,23 @@ test('le screen du résultat s’ajoute dans l’éditeur et s’affiche dans la
   await page.evaluate(() => addImage('data:image/svg+xml,r')); await page.click('[value=ok]'); await page.waitForFunction(() => window.saved);
   const l = await page.evaluate(() => saved.find(l => l.id === 4)); assert.equal(l.result, 'data:image/svg+xml,r'); assert.deepEqual(l.images, []);
   assert.ok(await page.evaluate(() => saved.filter(l => l.id !== 4).every(l => !('result' in l)))); assert.equal(await count('#posBox img'), 1);
+});
+test('les noms de zones de la communauté remplacent ceux de l’API, et Summit garde les attaquants en bas', async () => {
+  const seen = await page.evaluate(() => {
+    const c = (superRegionName, regionName, x, y) => ({ regionName, superRegionName, location: { x: y / 1024, y: x / 1024 } }), m = map();
+    m.callouts = [c('Attacker Side', 'Spawn', 41, 918), c('Defender Side', 'Spawn', 523, 75), c('B', 'Lobby', 296, 609), c('B', 'Nouvelle', 300, 300)];
+    CALLOUTS.m = CALLOUTS['756da597-416b-c0f2-f47b-afbdf28670bc'];
+    return ['attaque', 'défense'].map(side => { S.side = side; base($('#map')); const t = [...document.querySelectorAll('#map text')], [a, d] = t.map(t => t.getBoundingClientRect()); return [a.y > d.y, ...t.map(t => t.textContent)]; });
+  });
+  const names = ['T Spawn', 'CT Spawn', 'B Lobby', 'B Nouvelle']; // une zone inconnue garde le nom de l'API
+  assert.deepEqual(seen, [[true, ...names], [false, ...names]]); assert.deepEqual(errors, []);
+});
+test('chaque map a des zones placées dans la map, avec deux spawns et sans nom en double', async () => {
+  const all = await page.evaluate(() => Object.values(CALLOUTS).map(z => Object.entries(z)));
+  assert.equal(all.length, 13);
+  for (const zones of all) {
+    const shown = zones.filter(([, v]) => v).map(([, v]) => v);
+    assert.equal(new Set(shown.map(v => v[0])).size, shown.length); assert.ok(shown.every(([n, x, y]) => n && x > 0 && x < 1024 && y > 0 && y < 1024));
+    assert.deepEqual(zones.filter(([k]) => k.endsWith('/Spawn')).map(([, v]) => v[0]).sort(), ['CT Spawn', 'T Spawn']);
+  }
 });
