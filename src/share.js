@@ -7,7 +7,7 @@ const MAGIC = Buffer.from('LINEUPS2\n');
 const TYPES = /^\.(png|jpe?g|webp|mp4|webm)$/i;
 
 // Remplace chaque média par fn(média) ; une image pour laquelle fn ne rend rien est retirée
-const mapMedia = (list, fn) => list.map(l => ({ ...l, pos: l.pos && fn(l.pos), video: l.video && fn(l.video),
+const mapMedia = (list, fn) => list.map(l => ({ ...l, pos: l.pos && fn(l.pos), video: l.video && fn(l.video), ...(l.result && { result: fn(l.result) }),
   images: (l.images || (l.image ? [{ url: l.image, dots: [] }] : [])).map(i => ({ ...i, url: fn(i.url) })).filter(i => i.url) }));
 
 async function exportTo(file, lineups) {

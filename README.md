@@ -12,16 +12,24 @@ Valorant doit être en **plein écran fenêtré**.
 
 | Touche | Action |
 |---|---|
-| Alt + D | Afficher l'overlay ou le ramener devant ; le masquer s'il est déjà actif |
-| Alt + S | Afficher / masquer l'overlay par-dessus le jeu sans le quitter (la souris reste au jeu) |
+| Alt + D | Ouvrir la map ou la ramener devant ; la masquer si elle est déjà active |
+| Alt + S | Afficher / masquer la vignette de la dernière lineup choisie (la map si aucune n'est choisie), sans quitter le jeu |
+| Alt + F | Vignette : passer de la position et du résultat à la visée, et inversement |
 | F7 | Capturer la position (mode création) |
 | F8 | Capturer la visée (mode création) |
-| F9 | Passer à la lineup suivante (mode création) |
+| F9 | Capturer le résultat final (mode création) |
+| F10 | Passer à la lineup suivante (mode création) |
 | F6 | Supprimer le dernier screen (mode création) |
+| A / E / F | Sur la map : arrivées ou départs / attaque ou défense / favoris |
+| 1 à 5 | Sur la map : Anti-trap, Damage, Post-plant, Info, Retake |
+
+Tous ces raccourcis se changent dans **⚙ Options**.
+
+En jeu, un clic sur une lineup l'affiche dans une vignette à droite et rend la souris au jeu. En mode création ou hors du jeu, elle s'ouvre en grand.
 
 En mode création (✎) : clic pour le départ, Maj + clic pour chaque rebond, clic pour l'arrivée.
 
-L'application est livrée sans lineups. Les tiennes restent sur ton PC, dans `%APPDATA%\lineup-overlay` ; « Exporter » en fait une sauvegarde à partager.
+L'application est livrée sans lineups. Les tiennes restent sur ton PC, dans `%APPDATA%\lineup-overlay` ; « Exporter », dans les options, en fait une sauvegarde à partager.
 
 ## Développement
 

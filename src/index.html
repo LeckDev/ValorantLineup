@@ -3,8 +3,8 @@
 <link rel="stylesheet" href="style.css">
 <header>
  <span class="brand"><i></i>Lineups</span><button id="back" title="Retour (Échap)" hidden>← Retour</button><span class="sp"></span>
- <button id="update" hidden>Mettre à jour</button><button id="imp">Importer</button><button id="exp">Exporter</button>
- <button onclick="api.hide()" title="Masquer (Alt+D)">—</button><button onclick="api.quit()" title="Quitter">✕</button>
+ <button id="update" hidden>Mettre à jour</button><button id="opts">⚙ Options</button>
+ <button id="hide" onclick="api.hide()">—</button><button onclick="api.quit()" title="Quitter">✕</button>
 </header>
 <main id="home"><svg id="map" viewBox="0 0 1024 1024"></svg>
  <div class="rail glass"><div class="card" id="agCard"><button data-pick-list="agent" title="Changer d’agent"></button></div><i class="sep"></i>
@@ -25,7 +25,7 @@
  <button id="edit">Modifier</button><button id="star"></button><button id="del">Supprimer</button></aside></main>
 <dialog id="dlg"><form method="dialog">
 <div class="dl">
- <div class="row"><button type="button" data-dest="aim">Screens de visée</button><button type="button" data-dest="pos">Screen de position</button></div>
+ <div class="row"><button type="button" data-dest="aim">Visée</button><button type="button" data-dest="pos">Position</button><button type="button" data-dest="result">Résultat</button></div>
  <small>Ctrl+V : coller. Clic : rond. Glisser : trait. Molette : zoom. Clic droit glissé : se déplacer.</small>
  <div class="tabs" id="thumbs"></div><div id="editor"></div>
  <label>Taille du rond <input type="range" id="size" min="1" max="15" step="0.5" value="4"></label>
@@ -40,4 +40,9 @@
 </div>
 <div class="row"><button value="ok">Enregistrer (Ctrl+Entrée)</button><button value="no" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script src="app.js"></script></html>
+<dialog id="options"><div class="row"><b>Options</b><button type="button" id="optClose">✕</button></div>
+ <div id="keyList"></div><p id="keyError"></p>
+ <small>Clique sur un raccourci puis tape le nouveau. Échap : annuler. Retour arrière : désactiver.</small>
+ <button type="button" id="keyReset">Rétablir les raccourcis d’origine</button>
+ <h4>Sauvegarde</h4><div class="row"><button type="button" id="imp">Importer</button><button type="button" id="exp">Exporter</button></div></dialog>
+<script src="keys.js"></script><script src="mark.js"></script><script src="app.js"></script><script src="options.js"></script></html>

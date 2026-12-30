@@ -19,12 +19,12 @@ const files = () => fs.existsSync(media) ? fs.readdirSync(media).length : 0;
 
 test('un export réimporté rend les mêmes lineups et les mêmes images', async () => {
   const shared = image('a b é.png', [1, 2, 3]);
-  const list = [lineup(1, { pos: shared, images: [{ url: image('v.png', [4, 5]), dots: [{ x: 1 }] }], fav: true }), lineup(2, { pos: shared, video: image('f.mp4', [6]) }), lineup(3)];
+  const list = [lineup(1, { pos: shared, result: image('r.png', [9]), images: [{ url: image('v.png', [4, 5]), dots: [{ x: 1 }] }], fav: true }), lineup(2, { pos: shared, video: image('f.mp4', [6]) }), lineup(3)];
   assert.equal((await exportTo(file, list)).count, 3);
   const { added, skipped } = await importFrom(file, media, []);
-  assert.equal(skipped, 0); assert.equal(files(), 3);
+  assert.equal(skipped, 0); assert.equal(files(), 4); assert.deepEqual(bytes(added[0].result), [9]); assert.ok(!('result' in added[1]));
   assert.deepEqual([bytes(added[0].pos), bytes(added[0].images[0].url), bytes(added[1].video)], [[1, 2, 3], [4, 5], [6]]);
-  const strip = l => ({ ...l, pos: !!l.pos, video: !!l.video, images: l.images.map(i => i.dots) });
+  const strip = l => ({ ...l, pos: !!l.pos, result: !!l.result, video: !!l.video, images: l.images.map(i => i.dots) });
   assert.deepEqual(added.map(strip), list.map(strip));
 });
 test('les lineups déjà présentes sont ignorées et leurs images non recopiées', async () => {

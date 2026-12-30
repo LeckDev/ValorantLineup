@@ -13,23 +13,23 @@ const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(void
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void *h, _Out_ uint8_t *buf, int max)');
 const SetWindowPos = user32.func('bool __stdcall SetWindowPos(void *h, intptr_t after, int x, int y, int w, int h2, uint32_t flags)');
 const ShowWindow = user32.func('bool __stdcall ShowWindow(void *h, int cmd)');
-let watcher;
-function inGame() {
-  const h = GetForegroundWindow();
+let watcher, recording = false; // recording : un raccourci est en cours de saisie dans les options
+function isGame(h) {
   if (!h) return false;
   const buf = Buffer.alloc(512);
   return buf.toString('utf16le', 0, GetWindowTextW(h, buf, 256) * 2).trim() === 'VALORANT';
 }
+const inGame = () => isGame(GetForegroundWindow());
 const shown = () => !win.isDestroyed() && win.isVisible() && !win.isMinimized();
-const handle = () => win.getNativeWindowHandle().readBigInt64LE();
+const handle = (w = win) => w.getNativeWindowHandle().readBigInt64LE();
 // Change l'ordre d'affichage sans déplacer la fenêtre ni prendre le focus
 const TOPMOST = -1, NORMAL = -2;
-const place = after => SetWindowPos(handle(), after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+const place = (after, w) => SetWindowPos(handle(w), after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
 let peeking = false, back = null; // back : fenêtre à retrouver quand on masque
 // Alt+D : fenêtre classique, ramenée devant tout puis libre de passer derrière au prochain clic ailleurs
 function show() {
   if (!win.isFocused()) back = GetForegroundWindow();
-  peeking = false;
+  peeking = panelOn = false;
   if (win.isMinimized()) win.restore();
   place(TOPMOST); place(NORMAL);
   win.show(); win.focus();
@@ -37,7 +37,7 @@ function show() {
 // Alt+S : reste au-dessus du jeu en lui laissant le focus : pas d'alt-tab, mais la souris reste au jeu
 function peek() {
   peeking = true;
-  const front = GetForegroundWindow();
+  const front = back = GetForegroundWindow();
   if (!shown()) ShowWindow(handle(), 4); // SW_SHOWNOACTIVATE
   place(TOPMOST);
   if (front && win.isFocused()) SetForegroundWindow(front); // sécurité si Windows a quand même activé l'overlay
@@ -48,24 +48,75 @@ function hide() {
   if (!win.isFocused() || (back && SetForegroundWindow(back))) ShowWindow(handle(), 7);
   else win.minimize();
 }
-const overlayKeys = {
-  'Alt+D': () => { if (shown() && win.isFocused()) hide(); else if (shown() || inGame()) show(); },
-  'Alt+S': () => { if (shown() && (peeking || win.isFocused())) hide(); else if (inGame()) peek(); }
+// Panneau compact : la lineup choisie en jeu, dans un coin, sans focus et traversé par la souris
+let panel, panelOn = false, panelHas = false; // panelHas : une lineup est prête à être rappelée avec Alt+S
+function panelBounds() {
+  const { x, y, width, height } = screen.getPrimaryDisplay().bounds, w = Math.round(width * .26);
+  return { x: x + width - w - Math.round(width * .01), y: y + Math.round(height * .19), width: w, height: Math.round(height * .72) };
+}
+// Visible seulement quand le jeu est au premier plan
+function syncPanel() {
+  if (panelOn && !creation && inGame()) {
+    if (!panel.isVisible()) { panel.setBounds(panelBounds()); panel.showInactive(); }
+    place(TOPMOST, panel);
+  } else if (panel.isVisible()) panel.hide();
+}
+ipcMain.handle('panel', (_, l) => {
+  if (creation || !isGame(back)) return false;
+  panel.webContents.send('panel', l);
+  hide();
+  return true;
+});
+ipcMain.on('panelReady', () => { panelOn = panelHas = true; syncPanel(); syncKeys(); });
+const actions = {
+  overlay: () => { if (shown() && win.isFocused()) hide(); else if (shown() || inGame()) show(); },
+  panel: () => { if (shown() && (peeking || win.isFocused())) hide(); else if (inGame()) { if (panelHas && !creation) { panelOn = !panelOn; syncPanel(); } else peek(); } },
+  page: () => panel.webContents.send('page'),
+  pos: () => capture('pos'), aim: () => capture('aim'), result: () => capture('result'), next: () => nextCapture(), undo: () => undoCapture()
 };
-// Raccourcis réservés seulement quand ils servent : Alt+D en jeu ou overlay ouvert (même derrière), Alt+S en jeu ou overlay devant
+// Raccourcis réservés dans Windows seulement quand ils servent
+const { mergeKeys, keyProblem, SHORTCUTS } = require('./keys');
+const settingsFile = () => path.join(dir(), 'settings.json');
+function readKeys() { try { return mergeKeys(JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).keys); } catch { return mergeKeys(); } }
+let keys = readKeys();
+const bound = new Map(); // touche → action réservée
+function syncKeys() {
+  const game = inGame(), ids = recording ? [] : [
+    (game || shown()) && 'overlay', // même quand l'overlay est derrière, pour le ramener
+    (game || (shown() && (peeking || win.isFocused()))) && 'panel',
+    game && panelOn && !creation && 'page',
+    ...(game && creation ? ['pos', 'aim', 'result', 'next', 'undo'] : [])
+  ].filter(id => id && keys[id]);
+  const wanted = new Map(ids.map(id => [keys[id], id]));
+  for (const [k, id] of bound) if (wanted.get(k) !== id) { globalShortcut.unregister(k); bound.delete(k); }
+  for (const [k, id] of wanted) if (!bound.has(k) && globalShortcut.register(k, actions[id])) bound.set(k, id);
+}
+function saveKeys(k) {
+  keys = k;
+  // Seuls les changements sont enregistrés
+  const own = Object.fromEntries(SHORTCUTS.filter(s => k[s.id] !== s.key).map(s => [s.id, k[s.id]]));
+  fs.writeFileSync(settingsFile(), JSON.stringify({ keys: own }, null, 1));
+  return keys;
+}
+ipcMain.handle('keys', () => keys);
+ipcMain.handle('resetKeys', () => saveKeys(mergeKeys()));
+ipcMain.on('recording', (_, on) => { recording = on; syncKeys(); });
+ipcMain.handle('setKey', (_, id, key) => {
+  let error = keyProblem(id, key, keys);
+  if (!error && key && SHORTCUTS.find(s => s.id === id).global && !globalShortcut.isRegistered(key)) {
+    if (globalShortcut.register(key, () => {})) globalShortcut.unregister(key); else error = 'Ce raccourci est déjà pris par une autre application.';
+  }
+  return { keys: error ? keys : saveKeys({ ...keys, [id]: key }), error };
+});
 function watch() {
   // Un clic dans le jeu peut le faire repasser devant : avec Alt+S, l'overlay reste au premier plan
   if (peeking && shown() && !win.isFocused()) place(TOPMOST);
+  syncPanel();
   const playing = creation && inGame();
   // Le flux reste ouvert 2 minutes après avoir quitté le jeu, pour être prêt au retour
   if (playing) { lastPlayed = Date.now(); if (!streaming) startStream(); }
   else if (streaming && (!creation || Date.now() - lastPlayed > 120000)) { streaming = false; grabber.webContents.send('stop'); }
-  if (playing !== capturing) {
-    capturing = playing;
-    for (const [k, fn] of Object.entries(captureKeys)) playing ? globalShortcut.register(k, fn) : globalShortcut.unregister(k);
-  }
-  const wanted = { 'Alt+D': inGame() || shown(), 'Alt+S': inGame() || (shown() && (peeking || win.isFocused())) };
-  for (const [k, want] of Object.entries(wanted)) if (want !== globalShortcut.isRegistered(k)) want ? globalShortcut.register(k, overlayKeys[k]) : globalShortcut.unregister(k);
+  syncKeys();
 }
 if (!app.requestSingleInstanceLock()) app.exit();
 app.on('second-instance', () => show());
@@ -74,9 +125,14 @@ app.whenReady().then(() => {
   win = new BrowserWindow({ width: 1400, height: 860, frame: false, backgroundColor: '#15121d',
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   win.loadFile(path.join(__dirname, 'index.html'));
+  win.webContents.on('did-start-loading', () => recording = false);
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
   grabber.loadFile(path.join(__dirname, 'capture.html'));
+  panel = new BrowserWindow({ ...panelBounds(), show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
+  panel.setIgnoreMouseEvents(true);
+  panel.loadFile(path.join(__dirname, 'panel.html'));
   win.on('closed', () => { clearInterval(watcher); app.quit(); });
   // Différé : ces événements arrivent pendant un appel à user32, en relancer un aussitôt fait planter l'application
   const later = fn => setTimeout(() => { if (!win.isDestroyed()) fn(); }, 0);
@@ -101,7 +157,7 @@ app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => clearInterval(watcher));
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
-// Captures prises en jeu (F7 position, F8 visée, F9 lineup suivante), en file d'attente
+// Captures prises en jeu (position, visées, résultat), en file d'attente : { pos, aim: [], result, log } ; log garde l'ordre des prises
 const queueFile = () => path.join(dir(), 'captures.json');
 const queue = () => fs.existsSync(queueFile()) ? JSON.parse(fs.readFileSync(queueFile(), 'utf8')) : [];
 function setQueue(q) {
@@ -124,8 +180,9 @@ ipcMain.on('frame', (_, kind, bytes) => {
   fs.writeFileSync(dest, Buffer.from(bytes));
   const q = queue();
   let c = q[q.length - 1];
-  if (!c || c.done || (kind === 'pos' && c.aim.length)) q.push(c = { pos: '', aim: [] });
-  if (kind === 'pos') c.pos = pathToFileURL(dest).href; else c.aim.push(pathToFileURL(dest).href);
+  if (!c || c.done || (kind === 'pos' && (c.aim.length || c.result))) q.push(c = { pos: '', aim: [] });
+  if (kind === 'aim') c.aim.push(pathToFileURL(dest).href); else c[kind] = pathToFileURL(dest).href;
+  c.log = [...(c.log || []).filter(k => k === 'aim' || k !== kind), kind];
   setQueue(q);
   shell.beep();
 });
@@ -133,20 +190,21 @@ function nextCapture() {
   const q = queue();
   if (q.length) { q[q.length - 1].done = true; setQueue(q); shell.beep(); }
 }
-// F6 : retire uniquement le dernier screen capturé
+// Retire uniquement le dernier screen capturé
 function undoCapture() {
   const q = queue(), c = q[q.length - 1];
   if (!c) return;
+  // Sans `log` (file d'une version précédente) : la dernière visée, sinon la position
+  const kind = c.log?.pop() || (c.aim.length ? 'aim' : 'pos');
   let url;
-  if (c.aim.length) url = c.aim.pop(); else { url = c.pos; c.pos = ''; }
+  if (kind === 'aim') url = c.aim.pop(); else { url = c[kind]; c[kind] = ''; }
   delete c.done;
-  if (!c.pos && !c.aim.length) q.pop();
+  if (!c.pos && !c.aim.length && !c.result) q.pop();
   if (url) fs.rmSync(require('url').fileURLToPath(url), { force: true });
   setQueue(q);
   shell.beep();
 }
-const captureKeys = { F6: undoCapture, F7: () => capture('pos'), F8: () => capture('aim'), F9: nextCapture };
-let capturing = false, creation = false;
+let creation = false;
 ipcMain.on('creation', (_, on) => creation = on);
 ipcMain.handle('captures', () => queue());
 ipcMain.handle('consume', () => setQueue(queue().slice(1)));

@@ -80,19 +80,6 @@ const base = svg => {
   }
   return world;
 };
-// Repère : rond, trait horizontal (h) ou vertical (v)
-function mark(d) {
-  const i = document.createElement('i');
-  const z = d.z || 1;
-  Object.assign(i.style, { left: d.x + '%', top: d.y + '%' });
-  if (!d.t) Object.assign(i.style, { width: d.r * z + '%', transform: `translate(-50%,-50%) scale(${1 / z})` });
-  else {
-    i.className = 'l';
-    Object.assign(i.style, d.t === 'h' ? { width: d.len + '%', height: '3px', transform: `translateY(-50%) scaleY(${1 / z})` }
-      : { height: d.len + '%', width: '3px', transform: `translateX(-50%) scaleX(${1 / z})` });
-  }
-  return i;
-}
 // Zoom à la molette et déplacement (clic droit ou molette enfoncée pendant l'édition)
 const views = new Map();
 function zoomable(box, key, editing, wrap) {
@@ -161,6 +148,7 @@ function render() {
     return b;
   }));
   drawGoalBar();
+  drawHints();
   const svg = base($('#map'));
   const byStart = S.view === 'start';
   const lines = el('g', {}, svg), ends = el('g', {}, svg), groups = {};
@@ -187,7 +175,7 @@ function render() {
       g.onmouseenter = () => [...lines.children].forEach(c => c.setAttribute('opacity', c === path ? 1 : .2));
       g.onmouseleave = () => [...lines.children].forEach(c => c.setAttribute('opacity', 1));
       el('title', {}, g).textContent = l.desc || ability(l.ab)?.displayName;
-      g.onclick = e => { if (draft) return; e.stopPropagation(); open(l); };
+      g.onclick = e => { if (draft) return; e.stopPropagation(); openLineup(l); };
     });
   };
   for (const [id, ls] of Object.entries(groups)) {
@@ -217,7 +205,7 @@ function render() {
     g.onclick = e => {
       if (draft) return;
       e.stopPropagation();
-      if (ls.length === 1) { pin = hover = null; return open(ls[0]); }
+      if (ls.length === 1) { pin = hover = null; return openLineup(ls[0]); }
       pin = pin === id ? null : id; hover = pin ? null : id; update();
     };
   }
@@ -244,7 +232,7 @@ function drawGoalBar() {
       const on = S.goal?.ab === a.slot && S.goal.name === name, n = all.filter(l => l.ab === a.slot && l.goal === name).length;
       const b = goalButton(name, on, () => { S.goal = on ? null : { ab: a.slot, name }; reset(); });
       b.append(Object.assign(document.createElement('small'), { textContent: n }));
-      b.disabled = !n && !on;
+      b.disabled = !n && !on; b.dataset.goal = name;
       return b;
     }));
     return row;
@@ -274,6 +262,12 @@ function drawGoalPick() {
   if (sorting) box.append(Object.assign(goalButton('Passer', false, nextSort), { className: 'wide' }));
 }
 function reset() { pin = hover = null; draft = null; render(); }
+// En jeu, la lineup choisie s'affiche dans le panneau compact ; en mode création ou hors du jeu, dans la grande vue
+async function openLineup(l) {
+  const { images, desc, pos, result } = l;
+  if (prefs.creation || !await api.panel({ images, desc, pos, result, pageKey: keys.page && keyLabel(keys.page), title: ability(l.ab)?.displayName || '' })) return open(l);
+  pin = hover = null; render();
+}
 function open(l) {
   cur = l; shot = 0; views.clear(); tab = l.images.length || !l.video ? 'image' : 'video';
   $('#del').textContent = 'Supprimer'; sure = null;
@@ -284,10 +278,10 @@ function open(l) {
   icon(s, l.start, agent().displayIcon, '#ffc857', 30); icon(s, l.end, ability(l.ab)?.displayIcon, '#8b93ff', 22);
   $('#mini').toggleAttribute('hidden', !!l.pos);
   $('#posBox').replaceChildren();
-  if (l.pos) {
-    const p = $('#posBox').appendChild(new Image()); p.src = l.pos; p.title = 'Agrandir / réduire';
-    let zoom = false;
-    p.onclick = () => (zoom = !zoom) ? $('#view').replaceChildren(zoomable(shotView({ url: l.pos, dots: [] }), l.pos)) : show();
+  let zoom = null;
+  for (const [url, name] of [[l.pos, 'Position'], [l.result, 'Résultat']]) if (url) {
+    const p = $('#posBox').appendChild(new Image()); p.src = url; p.title = name + ' : agrandir / réduire';
+    p.onclick = () => (zoom = zoom === url ? null : url) ? $('#view').replaceChildren(zoomable(shotView({ url, dots: [] }), url)) : show();
   }
   show();
 }
@@ -336,7 +330,7 @@ async function openForm() {
   // Nouvelle lineup : on reprend la plus ancienne capture en attente
   if (!draft.id && !draft.taken) {
     const c = (await api.captures())[0];
-    if (c) Object.assign(draft, { images: c.aim.map(url => ({ url, dots: [] })), pos: c.pos, taken: true });
+    if (c) Object.assign(draft, { images: c.aim.map(url => ({ url, dots: [] })), pos: c.pos, result: c.result, taken: true });
   }
   draft.images ||= [];
   if (!draft.id && S.goal) { draft.ab ||= S.goal.ab; draft.goal ||= S.goal.name; }
@@ -423,15 +417,15 @@ $('#dlg form').onsubmit = e => {
 };
 function drawEditor() {
   shot = Math.max(0, Math.min(shot, draft.images.length - 1));
-  const isPos = dest === 'pos';
-  const img = isPos ? draft.pos && { url: draft.pos, dots: [] } : draft.images[shot];
+  const single = dest !== 'aim'; // position et résultat : une seule image, sans repère
+  const img = single ? draft[dest] && { url: draft[dest], dots: [] } : draft.images[shot];
   $$('[data-dest]').forEach(b => b.classList.toggle('on', b.dataset.dest === dest));
-  $('#thumbs').hidden = $('#size').parentElement.hidden = isPos;
+  $('#thumbs').hidden = $('#size').parentElement.hidden = single;
   $('#thumbs').replaceChildren(shotTabs(draft.images, drawEditor));
   $('#rmImg').hidden = !img;
-  if (!img) return $('#editor').replaceChildren(isPos ? 'Ctrl+V pour coller ta position (sinon la map sera affichée)' : 'Aucun screen pour l’instant');
+  if (!img) return $('#editor').replaceChildren({ pos: 'Ctrl+V pour coller ta position (sinon la map sera affichée)', result: 'Ctrl+V pour coller le résultat final (facultatif)' }[dest] || 'Aucun screen pour l’instant');
   const box = shotView(img);
-  if (isPos) return $('#editor').replaceChildren(zoomable(box, img.url));
+  if (single) return $('#editor').replaceChildren(zoomable(box, img.url));
   if (draft.images.length === 2) box.classList.add('guide');
   let from, hit, preview;
   const shape = e => {
@@ -467,7 +461,7 @@ function drawEditor() {
   $('#editor').replaceChildren(zoomable(box, 'edit' + img.url, true));
 }
 function addImage(url) {
-  if (dest === 'pos') draft.pos = url;
+  if (dest !== 'aim') draft[dest] = url;
   else {
     draft.images.push({ url, dots: [] }); shot = draft.images.length - 1;
     if (!draft.id) { $('#fShots').value = Math.min(3, draft.images.length); syncDesc(); drawChoices(); }
@@ -482,7 +476,7 @@ document.addEventListener('paste', async e => {
   e.preventDefault();
   addImage(await api.paste(await item.getAsFile().arrayBuffer()));
 });
-$('#rmImg').onclick = () => { if (dest === 'pos') draft.pos = ''; else draft.images.splice(shot, 1); drawEditor(); };
+$('#rmImg').onclick = () => { if (dest !== 'aim') draft[dest] = ''; else draft.images.splice(shot, 1); drawEditor(); };
 $('#move').onclick = () => { draft.ab = $('#fAb').value; draft.desc = $('#fDesc').value; draft.side = $('#fSide').value; draft.shots = +$('#fShots').value; $('#dlg').close('move'); };
 $('#edit').onclick = () => { draft = structuredClone(cur); openForm(); };
 $('#dlg').onclose = async () => {
@@ -498,7 +492,7 @@ $('#dlg').onclose = async () => {
     // La lineup enregistrée doit rester visible
     if (S.goal && (l.ab !== S.goal.ab || l.goal !== S.goal.name)) S.goal = null;
     l.techs = l.techs.slice(0, l.shots); delete l.auto; delete l.tech;
-    delete l.title; delete l.image; delete l.snap; delete l.taken;
+    delete l.title; delete l.image; delete l.snap; delete l.taken; if (!l.result) delete l.result;
     (prefs.lastAb ||= {})[l.agent] = l.ab;
     const i = data.findIndex(o => o.id === l.id);
     if (i < 0) data.push(l); else data[i] = l;
@@ -523,7 +517,7 @@ $('#sort').onclick = () => { sorting = unsorted().map(l => l.id); nextSort(); };
 // À la fermeture de l'overlay, l'intention est remise à zéro pour ne pas retomber sur un vieux filtre
 api.onHide(() => { if (S.goal) { S.goal = null; if (!$('#home').hidden) render(); } });
 $('#fav').onclick = () => { S.fav = !S.fav; reset(); };
-// Mode création : un clic sur la map démarre une lineup, F7/F8/F9 sont actifs en jeu
+// Mode création : un clic sur la map démarre une lineup, les touches de capture sont actives en jeu
 function showMode() {
   $('#add').textContent = '✎';
   $('#add').title = prefs.creation ? 'Mode création activé' : 'Mode création désactivé';
@@ -533,8 +527,30 @@ function showMode() {
 $('#add').onclick = () => { prefs.creation = !prefs.creation; remember(); showMode(); reset(); };
 function cancelDraft() { draft = null; render(); }
 // Échap recule d'un cran : tracé en cours, lineup ouverte (comme « Retour »), puis arrivée verrouillée
-document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat || $('#dlg').open) return;
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat || $('dialog[open]')) return;
   if (draft) cancelDraft(); else if (!$('#detail').hidden) close(); else if (pin) { pin = hover = null; render(); } });
+// Raccourcis de filtres, sur la map seulement ; `keys` vient de main.js (voir keys.js)
+let keys = mergeKeys();
+function setKeys(k) { keys = k; $('#hide').title = `Masquer (${keyLabel(keys.overlay)})`; drawHints(); }
+function hint(button, id) {
+  button?.querySelector('kbd')?.remove();
+  if (button && keys[id]) button.append(Object.assign(document.createElement('kbd'), { textContent: keyLabel(keys[id]) }));
+}
+// Rappelle chaque touche sur son bouton ; pour les bascules, sur le choix vers lequel elle mène
+function drawHints() {
+  $$('#goalBar [data-goal]').forEach(b => hint(b, 'goal:' + b.dataset.goal));
+  $$('[data-view]').forEach(b => hint(b, b.dataset.view === S.view ? '' : 'view'));
+  $$('[data-side]').forEach(b => hint(b, b.dataset.side === S.side ? '' : 'side'));
+  $('#fav').title = 'Favoris' + (keys.fav ? ` (${keyLabel(keys.fav)})` : '');
+}
+document.addEventListener('keydown', e => {
+  if (e.repeat || draft || $('#home').hidden || !$('#picker').hidden || $('dialog[open]') || e.target.closest?.('input,textarea,select')) return;
+  const key = keyOf(e), id = key && SHORTCUTS.find(s => !s.global && keys[s.id] === key)?.id;
+  if (!id) return;
+  e.preventDefault();
+  const target = id === 'view' ? `[data-view]:not(.on)` : id === 'side' ? `[data-side]:not(.on)` : id === 'fav' ? '#fav' : `#goalBar [data-goal="${id.slice(5)}"]`;
+  $(target)?.click(); // un filtre sans lineup est désactivé : la touche ne fait rien
+});
 // Clic droit : annule le point en cours, sinon recentre la map
 $('#map').oncontextmenu = e => {
   e.preventDefault();
@@ -615,7 +631,7 @@ $('#exp').onclick = () => transfer($('#exp'), 'Export…', 'Export impossible', 
 $('#imp').onclick = () => transfer($('#imp'), 'Import…', 'Import impossible', async () => {
   const r = await api.importAll();
   if (!r) return;
-  if (r.added) { data = r.all; data.forEach(toOneSide); draft = null; if ($('#dlg').open) $('#dlg').close('no'); close(); }
+  if (r.added) { data = r.all; data.forEach(toOneSide); draft = null; $('#options').close(); close(); }
   return `Import terminé : ${plural(r.added, 'lineup')} ajoutée${r.added > 1 ? 's' : ''}, ${r.skipped} déjà présente${r.skipped > 1 ? 's' : ''}.`;
 });
 $('#agSel').onchange = () => { restore(); reset(); };
@@ -641,6 +657,7 @@ $('#del').onclick = async () => {
     $('#mapSel').append(...maps.map(x => new Option(x.displayName, x.uuid)));
     $('#agSel').append(...agents.map(x => new Option(x.displayName, x.uuid)));
     choose('#mapSel', prefs.map); choose('#agSel', prefs.agent[map().uuid]); restore();
+    setKeys(await api.keys());
     showMode();
     render();
   } catch (e) { $('#hint').textContent = 'Chargement impossible : ' + e.message; }

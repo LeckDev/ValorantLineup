@@ -31,7 +31,8 @@ beforeEach(async () => {
   page.on('pageerror', e => errors.push(e.message));
   await page.route('https://**', r => r.abort());
   await page.addInitScript(({ maps, agents, lineups }) => {
-    window.api = { load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
+    window.api = { panel: async l => { window.sent = l; return !!window.inGame; }, keys: async () => mergeKeys(), recording: on => { window.rec = on; },
+      setKey: async (id, key) => { const error = keyProblem(id, key, keys); return { keys: error ? keys : { ...keys, [id]: key }, error }; }, resetKeys: async () => mergeKeys(), load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
       onCaptures() {}, setCreation() {}, onHide: f => { window.hideOverlay = f; }, onUpdate: f => { window.updateReady = f; }, installUpdate: () => { window.installed = true; } };
     window.fetch = async u => ({ json: async () => ({ data: u.includes('maps') ? maps : agents }) });
     if (!localStorage.getItem('prefs')) localStorage.setItem('prefs', JSON.stringify({ map: 'm', agent: { m: 'a' }, abs: {} }));
@@ -109,12 +110,87 @@ test('le bouton de mise à jour apparaît quand une version est prête', async (
   assert.ok(await page.evaluate(() => installed)); assert.deepEqual(errors, []);
 });
 test('exporter et importer affichent leur résultat ou leur erreur', async () => {
+  await page.click('#opts');
   const says = async (sel, fn) => { await page.evaluate(fn); const d = page.waitForEvent('dialog'); page.click(sel); const m = await d; const t = m.message(); await m.accept(); await page.waitForFunction(() => !document.querySelector('#exp').disabled); return t; };
   assert.equal(await says('#exp', () => { api.exportAll = async d => ({ count: d.length, size: 5e6, missing: 0 }); }), 'Export terminé : 6 lineups (5 Mo).');
   assert.equal(await says('#exp', () => { api.exportAll = async () => { throw new Error("Error invoking remote method 'export': Error: disque plein"); }; }), 'Export impossible : disque plein');
   assert.equal(await says('#imp', () => { api.importAll = async () => { throw new Error('fichier incomplet'); }; }), 'Import impossible : fichier incomplet');
   assert.equal(await page.evaluate(() => data.length), 6);
   assert.equal(await says('#imp', () => { api.importAll = async () => ({ all: [...data, { ...data[0], id: 99 }], added: 1, skipped: 6 }); }), 'Import terminé : 1 lineup ajoutée, 6 déjà présentes.');
-  assert.equal(await page.evaluate(() => data.length), 7);
+  assert.equal(await page.evaluate(() => data.length), 7); assert.ok(!await visible('#options'));
   assert.equal(await page.innerText('#exp'), 'Exporter'); assert.deepEqual(errors, []);
+});
+test('en jeu, la lineup part dans le panneau compact et la map reste prête', async () => {
+  await page.evaluate(() => { window.inGame = true; });
+  await click(650, 300); await click(450, 850); await page.waitForFunction(() => window.sent);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(sent))), { images: [], desc: 'lineup 2', title: 'Flèche de reconnaissance', pageKey: 'Alt + F' });
+  assert.ok(await visible('#home')); assert.equal(await count('#map polyline'), 0);
+  await page.evaluate(() => { sent = null; }); await page.click('#add');
+  await click(420, 400); assert.ok(await visible('#detail')); assert.equal(await page.evaluate(() => sent), null);
+});
+const openPanel = async l => {
+  await page.setViewportSize({ width: 499, height: 778 });
+  await page.addInitScript(() => { window.api = { onPanel: f => { window.show = f; }, onPage: f => { window.flip = f; }, panelReady: () => { window.ready = true; } }; });
+  await page.goto(page0.replace('index.html', 'panel.html'));
+  await page.evaluate(l => show(l), l); assert.ok(await page.evaluate(() => ready));
+};
+// Chaque repère doit être visible en entier dans son zoom
+const marksInside = () => page.evaluate(() => [...document.querySelectorAll('.zoom')].every(z => { const o = z.getBoundingClientRect();
+  return [...z.querySelectorAll('i')].every(i => { const r = i.getBoundingClientRect(); return r.left >= o.left - 2 && r.right <= o.right + 2 && r.top >= o.top - 2 && r.bottom <= o.bottom + 2; }); }));
+test('le panneau montre les deux tirs ensemble, chacun avec sa consigne', async () => {
+  const url = 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'><path d='M0 0H1920V1080H0Z' fill='#456'/></svg>");
+  await openPanel({ title: 'Électroflèche', desc: '1 : 2 charges\n2 : 1 charge\nVite', images: [{ url, dots: [{ x: 39, y: 95, r: 3 }] }, { url, dots: [{ x: 50, y: 50, r: 2 }, { t: 'v', x: 50, y: 34, len: 9 }] }] });
+  assert.deepEqual(await page.locator('#panel p').allInnerTexts(), ['1 · 2 charges', '2 · 1 charge']);
+  assert.match(await page.innerText('footer'), /Vite/); assert.equal(await count('.full'), 2); assert.ok(await marksInside());
+  assert.ok(await page.evaluate(() => document.querySelector('#panel').getBoundingClientRect().bottom <= innerHeight)); assert.deepEqual(errors, []);
+});
+test('le panneau reste lisible sans image ou avec une image introuvable', async () => {
+  await openPanel({ title: 'x', desc: '3 charges', images: [] }); assert.match(await page.innerText('#panel'), /3 charges/);
+  await page.evaluate(() => show({ title: 'x', desc: '1 charge', images: [{ url: 'file:///absente.png', dots: [] }] }));
+  assert.match(await page.innerText('#panel'), /1 charge/); assert.deepEqual(errors, []);
+});
+test('la vignette montre d’abord la position et le résultat, puis la visée', async () => {
+  const url = 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'><path d='M0 0H1920V1080H0Z' fill='#456'/></svg>");
+  const l = { title: 'x', desc: '3 charges', images: [{ url, dots: [] }], pos: url, result: url, pageKey: 'Alt + F' };
+  await openPanel(l);
+  assert.match(await page.innerText('#panel'), /Position[^]*Résultat[^]*Alt \+ F : visée/); assert.ok(!await visible('.zoom'));
+  assert.ok(await page.evaluate(() => document.querySelector('#panel').getBoundingClientRect().bottom <= innerHeight));
+  await page.evaluate(() => flip()); assert.ok(await visible('.zoom')); assert.match(await page.innerText('#panel'), /3 charges[^]*Alt \+ F : position/);
+  await page.evaluate(() => flip()); assert.ok(!await visible('.zoom'));
+  await page.evaluate(l => show({ ...l, result: undefined }), l); assert.doesNotMatch(await page.innerText('#panel'), /Résultat/);
+  await page.evaluate(l => show({ ...l, pos: '', result: undefined }), l); assert.ok(await visible('.zoom'));
+  await page.evaluate(() => flip()); assert.ok(await visible('.zoom'));
+});
+test('les raccourcis de la map changent vue, côté, favoris et intention', async () => {
+  const on = sel => page.locator(sel).evaluate(b => b.classList.contains('on'));
+  await page.keyboard.press('a'); assert.ok(await on('[data-view=start]')); await page.keyboard.press('a'); assert.ok(await on('[data-view=end]'));
+  await page.keyboard.press('e'); assert.ok(await on('[data-side=défense]')); await page.keyboard.press('e');
+  await page.keyboard.press('f'); assert.ok(await on('#fav')); await page.keyboard.press('f');
+  await page.evaluate(() => { data[0].goal = 'Info'; render(); });
+  await page.keyboard.press('Digit4'); assert.equal(await page.evaluate(() => list().length), 1);
+  await page.keyboard.press('Digit4'); assert.equal(await page.evaluate(() => list().length), 6);
+  await page.keyboard.press('Digit5'); assert.equal(await page.evaluate(() => list().length), 6);
+  assert.match(await page.innerText('#goalBar [data-goal=Info]'), /4$/);
+  // Aucun effet dans une lineup ni pendant une saisie
+  await click(420, 400); await page.keyboard.press('a'); await page.click('#edit'); await page.fill('#fDesc', ''); await page.type('#fDesc', 'aef4');
+  assert.equal(await page.inputValue('#fDesc'), 'aef4'); assert.equal(await page.evaluate(() => S.view + S.side + S.fav), 'endattaquefalse'); assert.deepEqual(errors, []);
+});
+test('les options changent un raccourci, refusent les conflits et se réinitialisent', async () => {
+  const key = id => page.innerText(`[data-key="${id}"]`);
+  await page.click('#opts'); await page.click('[data-key=view]'); assert.equal(await page.evaluate(() => rec), true);
+  await page.keyboard.press('e'); await page.waitForFunction(() => document.querySelector('#keyError').textContent);
+  assert.match(await page.innerText('#keyError'), /Attaque/);
+  await page.keyboard.press('v'); await page.waitForFunction(() => !recording); assert.equal(await key('view'), 'V'); assert.equal(await page.evaluate(() => rec), false);
+  await page.click('[data-key=page]'); await page.keyboard.press('Alt+g'); await page.waitForFunction(() => !recording); assert.equal(await key('page'), 'Alt + G');
+  await page.click('[data-key=fav]'); await page.keyboard.press('Backspace'); await page.waitForFunction(() => !recording); assert.equal(await key('fav'), 'Aucun');
+  await page.click('[data-key=side]'); await page.keyboard.press('Escape'); assert.ok(await visible('#options')); assert.equal(await key('side'), 'E');
+  await page.keyboard.press('Escape'); assert.ok(!await visible('#options'));
+  await page.keyboard.press('v'); assert.equal(await page.evaluate(() => S.view), 'start');
+  await page.click('#opts'); await page.click('#keyReset'); await page.waitForFunction(() => keys.view === 'A'); assert.deepEqual(errors, []);
+});
+test('le screen du résultat s’ajoute dans l’éditeur et s’affiche dans la lineup', async () => {
+  await click(420, 400); await page.click('#edit'); await page.click('[data-dest=result]'); assert.match(await page.innerText('#editor'), /résultat/);
+  await page.evaluate(() => addImage('data:image/svg+xml,r')); await page.click('[value=ok]'); await page.waitForFunction(() => window.saved);
+  const l = await page.evaluate(() => saved.find(l => l.id === 4)); assert.equal(l.result, 'data:image/svg+xml,r'); assert.deepEqual(l.images, []);
+  assert.ok(await page.evaluate(() => saved.filter(l => l.id !== 4).every(l => !('result' in l)))); assert.equal(await count('#posBox img'), 1);
 });
