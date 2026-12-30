@@ -268,7 +268,8 @@ test('chaque map a des zones placées dans la map, avec deux spawns et sans nom 
   }
 });
 test('un filtre se crée, se renomme et se supprime pour n’importe quel agent', async () => {
-  const labels = () => page.locator('#goalBar button span').allInnerTexts(), close = () => page.click('#fClose');
+  const labels = () => page.locator('#goalBar button span').allInnerTexts(), // La barre est redessinée à l'événement « close », qui arrive un peu après le clic
+    close = () => page.evaluate(() => new Promise(done => { document.querySelector('#filters').addEventListener('close', done, { once: true }); document.querySelector('#fClose').click(); }).then(() => {}));
   await page.evaluate(() => { data[0].goal = 'Info'; data[1].goal = 'Info'; render(); });
   await page.click('#goalEdit'); await page.locator('#fList input').nth(3).fill('Scan'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.settings?.goals); await close();
