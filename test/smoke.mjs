@@ -11,7 +11,7 @@ await app.evaluate(() => { process.on('uncaughtException', e => { console.error(
 let ok = false;
 try {
   let page;
-  for (let i = 0; i < 60 && !page; i++) { page = app.windows().find(w => w.url().endsWith('index.html')); if (!page) await new Promise(r => setTimeout(r, 500)); }
+  for (let i = 0; i < 60 && !page; i++) { page = app.windows().find(w => w.url().includes('/index.html')); if (!page) await new Promise(r => setTimeout(r, 500)); }
   if (!page) throw new Error('fenêtre principale introuvable');
   await page.waitForFunction(() => document.querySelectorAll('#mapSel option').length > 5 && document.querySelectorAll('#agSel option').length > 10, null, { timeout: 60000 });
   await page.evaluate(() => { const s = document.querySelector('#agSel'); s.value = [...s.options].find(o => o.text === 'Sova').value; s.onchange(); });
@@ -24,6 +24,8 @@ try {
   await page.screenshot({ path: 'test-results/maps.png' });
   console.log('Application démarrée, version', await app.evaluate(({ app }) => app.getVersion()), goals.join(' | ').replaceAll('\n', ' '));
   ok = true;
+} catch (e) {
+  console.error('ÉCHEC :', e.message); // la sortie forcée plus bas masquerait l'erreur
 } finally {
   // Même chemin que le bouton ✕ ; l'application doit se fermer seule en moins de 15 s
   const exited = new Promise(r => child.once('exit', code => r(code ?? 'signal')));
