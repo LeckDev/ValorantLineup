@@ -123,7 +123,7 @@ test('exporter et importer affichent leur résultat ou leur erreur', async () =>
 test('en jeu, la lineup part dans le panneau compact et la map reste prête', async () => {
   await page.evaluate(() => { window.inGame = true; });
   await click(650, 300); await click(450, 850); await page.waitForFunction(() => window.sent);
-  assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(sent))), { images: [], desc: 'lineup 2', title: 'Flèche de reconnaissance', pageKey: 'Alt + F' });
+  assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(sent))), { images: [], desc: 'lineup 2', title: 'Flèche de reconnaissance', pageKey: 'F' });
   assert.ok(await visible('#home')); assert.equal(await count('#map polyline'), 0);
   await page.evaluate(() => { sent = null; }); await page.click('#add');
   await click(420, 400); assert.ok(await visible('#detail')); assert.equal(await page.evaluate(() => sent), null);

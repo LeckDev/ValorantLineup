@@ -3,7 +3,8 @@
 const SHORTCUTS = [
   { id: 'overlay', key: 'Alt+D', group: 'En jeu', label: 'Ouvrir ou masquer la map', global: true },
   { id: 'panel', key: 'Alt+S', group: 'En jeu', label: 'Afficher ou masquer la vignette', global: true },
-  { id: 'page', key: 'Alt+F', group: 'En jeu', label: 'Vignette : position ↔ visée', global: true },
+  // Réservé seulement tant que la vignette d'une lineup est affichée : une touche seule convient, même celle d'un filtre
+  { id: 'page', key: 'F', group: 'En jeu', label: 'Vignette : position ↔ visée', global: true },
   // « Alt » seul : au relâchement, voir watchAlt() dans main.js
   { id: 'map', key: 'Alt', group: 'En jeu', label: 'Vignette de la map, à filtrer', global: true },
   { id: 'pos', key: 'F7', group: 'Captures (mode création)', label: 'Screen de position', global: true },
@@ -47,8 +48,8 @@ function keyProblem(id, key, keys) {
   if (id === 'map' && key === 'Alt') return '';
   if (!key) return id === 'overlay' ? 'Ce raccourci est indispensable pour ouvrir la map.' : '';
   if (!VALID.test(key)) return 'Cette touche n’est pas utilisable.';
-  if (s.global && !/Ctrl|Alt/.test(key) && !DIRECT.test(key.replace('Shift+', ''))) return `« ${keyLabel(key)} » serait bloquée en jeu : ajoute Alt ou Ctrl, ou choisis une touche F1 à F24.`;
-  const other = SHORTCUTS.find(o => o.id !== id && keys[o.id] === key);
+  if (s.global && id !== 'page' && !/Ctrl|Alt/.test(key) && !DIRECT.test(key.replace('Shift+', ''))) return `« ${keyLabel(key)} » serait bloquée en jeu : ajoute Alt ou Ctrl, ou choisis une touche F1 à F24.`;
+  const other = SHORTCUTS.find(o => o.id !== id && keys[o.id] === key && !(id === 'page' && !o.global) && !(o.id === 'page' && !s.global));
   return other ? `« ${keyLabel(key)} » sert déjà à : ${other.label}.` : '';
 }
 // Touche d'un filtre en jeu : avec Alt comme touche ajoutée, « A » devient « Alt+A »
@@ -57,11 +58,10 @@ function gameKey(id, keys) {
   const parts = [...keys.mod.split('+'), ...keys[id].split('+')], mods = ['Ctrl', 'Alt', 'Shift'];
   return [...mods.filter(m => parts.includes(m)), parts[parts.length - 1]].join('+');
 }
-// Touches à réserver pour un filtre. Sans touche ajoutée, il doit aussi répondre en marchant (Maj) ou accroupi (Ctrl)
-function gameKeys(id, keys) {
-  const key = gameKey(id, keys);
-  return !key ? [] : keys.mod || key.includes('+') ? [key] : [key, 'Shift+' + key, 'Ctrl+' + key];
-}
+// Une touche seule doit aussi répondre en marchant (Maj) ou accroupi (Ctrl)
+const withMoves = key => !key ? [] : key.includes('+') ? [key] : [key, 'Shift+' + key, 'Ctrl+' + key];
+// Touches à réserver pour un filtre
+const gameKeys = (id, keys) => withMoves(gameKey(id, keys));
 const FILTERS = SHORTCUTS.filter(s => !s.global && s.id !== 'mod').map(s => s.id);
 // Raison de refuser un changement parce qu'un filtre, en jeu, tomberait sur un autre raccourci.
 // `page` n'est pas concerné : il ne sert que sur l'autre vignette
@@ -80,4 +80,4 @@ function mergeKeys(saved) {
   for (const s of SHORTCUTS) if (!(s.id in keys)) keys[s.id] = keyProblem(s.id, s.key, keys) ? '' : s.key;
   return keys;
 }
-if (typeof module !== 'undefined') module.exports = { SHORTCUTS, FILTERS, MODS, gameKey, gameKeys, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys };
+if (typeof module !== 'undefined') module.exports = { SHORTCUTS, FILTERS, MODS, gameKey, gameKeys, withMoves, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys };

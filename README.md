@@ -14,9 +14,9 @@ Valorant doit être en **plein écran fenêtré**.
 |---|---|
 | Alt + D | Ouvrir la map ou la ramener devant ; la masquer si elle est déjà active |
 | Alt + S | Afficher / masquer la vignette de la dernière lineup choisie (la map si aucune n'est choisie), sans quitter le jeu |
-| Alt seul, au relâchement | Afficher / masquer la map dans une vignette, à filtrer sans quitter le jeu |
+| Alt seul, au relâchement | Afficher la map dans une vignette, à filtrer sans quitter le jeu ; si une vignette est affichée (map ou lineup), la fermer |
 | A / E / F et 1 à 5 | Filtres de cette vignette, comme sur la map ; tant qu'elle est affichée, le jeu ne reçoit plus ces touches |
-| Alt + F | Vignette d'une lineup : passer de la position et du résultat à la visée, et inversement |
+| F | Vignette d'une lineup : passer de la position et du résultat à la visée, et inversement ; tant qu'elle est affichée, le jeu ne reçoit plus cette touche |
 | F7 | Capturer la position (mode création) |
 | F8 | Capturer la visée (mode création) |
 | F9 | Capturer le résultat final (mode création) |

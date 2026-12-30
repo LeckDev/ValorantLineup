@@ -2,12 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { SHORTCUTS, gameKey, gameKeys, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys } = createRequire(import.meta.url)('../src/keys.js');
+const { SHORTCUTS, gameKey, gameKeys, withMoves, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys } = createRequire(import.meta.url)('../src/keys.js');
 const press = (key, code, mods = {}) => keyOf({ key, code, ...mods });
 
-test('les raccourcis d’origine sont tous valides et différents', () => {
+test('les raccourcis d’origine sont tous valides et différents, sauf F, propre à chaque vignette', () => {
   const keys = mergeKeys();
-  assert.equal(new Set(Object.values(keys)).size, SHORTCUTS.length);
+  assert.equal(new Set(Object.values(keys)).size, SHORTCUTS.length - 1); assert.deepEqual([keys.page, keys.fav], ['F', 'F']);
   for (const s of SHORTCUTS) assert.equal(keyProblem(s.id, keys[s.id], keys), '');
 });
 test('les touches sont reconnues sur un clavier AZERTY', () => {
@@ -20,6 +20,8 @@ test('une touche seule est refusée en jeu, un doublon partout', () => {
   assert.match(keyProblem('panel', 'E', keys), /bloquée/); assert.match(keyProblem('panel', 'Shift+5', keys), /bloquée/);
   assert.equal(keyProblem('panel', 'F5', keys), ''); assert.equal(keyProblem('view', 'V', keys), '');
   assert.match(keyProblem('panel', 'Alt+D', keys), /sert déjà/); assert.ok(keyProblem('overlay', '', keys)); assert.equal(keyProblem('page', '', keys), '');
+  assert.equal(keyProblem('page', 'A', keys), ''); assert.match(keyProblem('page', 'Alt+D', keys), /sert déjà/); assert.equal(mergeKeys({ page: 'Alt+F' }).page, 'Alt+F');
+  assert.deepEqual(withMoves('F'), ['F', 'Shift+F', 'Ctrl+F']); assert.deepEqual(withMoves('Alt+F'), ['Alt+F']); assert.deepEqual(withMoves(''), []);
 });
 test('des réglages abîmés ou en double ne bloquent pas l’application', () => {
   for (const bad of [null, 3, 'x', { overlay: 5 }, { overlay: '' }, { overlay: 'Alt+É' }]) assert.equal(mergeKeys(bad).overlay, 'Alt+D');

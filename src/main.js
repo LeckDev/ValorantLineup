@@ -105,9 +105,9 @@ const actions = {
   },
   map: () => {
     if (creation || !inGame()) return;
-    mapOn = !mapOn; mapReady = false;
+    // Ferme la vignette affichée, quelle qu'elle soit ; sinon affiche la map
+    mapOn = !mapOn && !panelOn; panelOn = mapReady = false;
     if (mapOn) {
-      panelOn = false;
       if (shown() && peeking) hide();
       win.webContents.send('map');
     }
@@ -117,7 +117,7 @@ const actions = {
   pos: () => capture('pos'), aim: () => capture('aim'), result: () => capture('result'), next: () => nextCapture(), undo: () => undoCapture()
 };
 // Raccourcis réservés dans Windows seulement quand ils servent
-const { mergeKeys, keyProblem, gameProblem, gameKeys, FILTERS, SHORTCUTS } = require('./keys');
+const { mergeKeys, keyProblem, gameProblem, gameKeys, withMoves, FILTERS, SHORTCUTS } = require('./keys');
 const settingsFile = () => path.join(dir(), 'settings.json');
 function readKeys() { try { return mergeKeys(JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).keys); } catch { return mergeKeys(); } }
 let keys = readKeys();
@@ -130,9 +130,10 @@ function syncKeys() {
     game && !creation && keys.map !== 'Alt' && 'map',
     ...(game && creation ? ['pos', 'aim', 'result', 'next', 'undo'] : [])
   ].filter(id => id && keys[id]);
-  // Les filtres d'abord : en cas de touche commune, le raccourci principal l'emporte
+  // Les touches des vignettes d'abord : en cas de touche commune, le raccourci principal l'emporte
   const filters = !recording && game && mapOn && !creation ? FILTERS : [];
-  const wanted = new Map([...filters.flatMap(id => gameKeys(id, keys).map(k => [k, id])), ...ids.map(id => [keys[id], id])]);
+  const pages = ids.includes('page') ? withMoves(keys.page) : [];
+  const wanted = new Map([...pages.map(k => [k, 'page']), ...filters.flatMap(id => gameKeys(id, keys).map(k => [k, id])), ...ids.map(id => [keys[id], id])]);
   for (const [k, id] of bound) if (wanted.get(k) !== id) { globalShortcut.unregister(k); bound.delete(k); }
   for (const [k, id] of wanted) {
     const run = actions[id] || (() => win.webContents.send('map', id));
