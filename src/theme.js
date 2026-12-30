@@ -17,14 +17,21 @@ function mapTint(hex) {
 function applyColors(own) {
   const c = {}, root = document.documentElement.style;
   for (const k in COLORS_SET) c[k] = /^#[0-9a-f]{6}$/i.test(own?.[k]) ? own[k].toLowerCase() : COLORS_SET[k];
-  for (const k of ['ac', 'ac2', 'bg', 's0', 's1', 's2', 's3', 'line', 'on', 'mark', 'from', 'turn', 'tint', ...LINES.map((_, i) => 'l' + i)]) root.removeProperty('--' + k);
+  for (const k of ['ac', 'ac2', 'bg', 's0', 's1', 's2', 's3', 'line', 'on', 'mark', 'from', 'turn', 'tint', 'edge', 'edge-on', ...LINES.map((_, i) => 'l' + i)]) root.removeProperty('--' + k);
   if (c.ac !== COLORS_SET.ac) { root.setProperty('--ac', c.ac); root.setProperty('--mark', c.ac); const m = mapTint(c.ac); root.setProperty('--turn', m.turn); root.setProperty('--tint', m.tint); LINES.forEach((v, i) => root.setProperty('--l' + i, v)); }
   if (c.ac2 !== COLORS_SET.ac2) { root.setProperty('--ac2', c.ac2); root.setProperty('--from', c.ac2); }
   if (c.bg !== COLORS_SET.bg) {
     const bg = darken(c.bg); root.setProperty('--bg', bg);
     for (const [k, part] of [['s0', .02], ['s1', .035], ['s2', .07], ['s3', .115], ['line', .14]]) root.setProperty('--' + k, blend(bg, '#ffffff', part));
   }
+  // Contours des boutons et des cadres : discrets au repos, francs au survol
+  if (c.ac !== COLORS_SET.ac || c.bg !== COLORS_SET.bg) {
+    root.setProperty('--edge', c.ac + '3d'); root.setProperty('--edge-on', c.ac + 'b0');
+    root.setProperty('--line', blend(blend(darken(c.bg), '#ffffff', .12), c.ac, .22));
+  }
   // Texte des boutons colorés : foncé sur une couleur claire
   if (luminance(blend(c.ac, c.ac2, .5)) > .4) root.setProperty('--on', '#10131c');
   return c;
 }
+// Dans les vignettes, les couleurs viennent de main.js
+if (window.api?.onColors) api.onColors(applyColors);

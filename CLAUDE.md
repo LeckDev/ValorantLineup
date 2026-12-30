@@ -8,7 +8,7 @@ Overlay Electron pour Windows : lineups Valorant. L'utilisateur parle français 
 - `src/share.js` : export et import des lineups avec leurs images, sans dépendre d'Electron
 - `src/backup.js` : sauvegarde automatique (10 dernières listes dans `sauvegardes`, listes et images dans le dossier choisi) et restauration, sans dépendre d'Electron
 - `src/i18n.js` : traductions ; le texte français sert de clé (`tr('…')`), tout nouveau texte doit y avoir son anglais
-- `src/theme.js` : couleurs du menu choisies par l'utilisateur ; dans `style.css`, toujours passer par les variables
+- `src/theme.js` : couleurs choisies par l'utilisateur, pour le menu et les vignettes ; dans `style.css`, toujours passer par les variables
 - `src/filters.js` : fenêtre des filtres (intentions) par agent
 - `src/index.html`, `src/style.css`, `src/app.js` : interface, sans framework ni étape de build
 - `src/callouts.js` : noms de zones de la communauté et leur position, par map ; à défaut, ceux de l'API

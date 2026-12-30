@@ -173,7 +173,7 @@ function saveKeys(k) {
 ipcMain.handle('keys', () => keys);
 ipcMain.handle('settings', () => ({ lang, colors: settings.colors, goals: settings.goals }));
 ipcMain.handle('setSettings', (_, { lang: to, colors, goals }) => {
-  if (colors) writeSettings({ colors });
+  if (colors) { writeSettings({ colors }); [panel, mapWin, tray].forEach(sendColors); }
   if (goals) writeSettings({ goals });
   if (['fr', 'en'].includes(to) && to !== lang) { writeSettings({ lang: to }); setLang(lang = to); setImmediate(loadPages); }
 });
@@ -181,6 +181,7 @@ ipcMain.handle('setSettings', (_, { lang: to, colors, goals }) => {
 const { tr, setLang } = require('./i18n');
 let lang = 'fr';
 function firstLang() { return ['fr', 'en'].includes(settings.lang) ? settings.lang : fs.existsSync(db()) || /^fr/i.test(app.getLocale()) ? 'fr' : 'en'; }
+const sendColors = w => w.webContents.send('colors', settings.colors);
 function loadPages() {
   panelOn = panelHas = mapOn = mapReady = false;
   for (const [w, file] of [[win, 'index.html'], [panel, 'panel.html'], [mapWin, 'map.html'], [tray, 'queue.html']]) w.loadFile(path.join(__dirname, file), { query: { lang } });
@@ -229,6 +230,7 @@ app.whenReady().then(() => {
   tray = floating(trayBounds);
   tray.setContentProtection(true); // absente des captures d'écran, sinon elle serait sur les screens suivants
   tray.webContents.on('did-finish-load', sendQueue);
+  for (const w of [panel, mapWin, tray]) w.webContents.on('did-finish-load', () => sendColors(w));
   loadPages();
   win.on('closed', () => { clearInterval(watcher); clearInterval(altWatcher); app.quit(); });
   // Différé : ces événements arrivent pendant un appel à user32, en relancer un aussitôt fait planter l'application

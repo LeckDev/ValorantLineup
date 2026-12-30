@@ -345,3 +345,19 @@ test('la map, ses cercles et ses lignes suivent le thème, aussi dans la vignett
   await page.goto(page0.replace('index.html', 'map.html')); await page.evaluate(v => show(v), v); assert.equal(await ring(), 'rgb(255, 0, 0)'); assert.match(await tint(), /hue-rotate\(308deg\)/);
   await page.evaluate(v => show({ ...v, vars: { ...v.vars, '--turn': '', '--tint': '' } }), v); assert.match(await tint(), /hue-rotate\(185deg\) saturate\(1\.3\)/); assert.deepEqual(errors, []);
 });
+test('les contours des boutons suivent le thème, au repos comme au survol', async () => {
+  const edge = sel => page.evaluate(sel => getComputedStyle(document.querySelector(sel)).borderTopColor, sel);
+  await page.mouse.move(700, 400); assert.equal(await edge('#opts'), 'rgba(255, 255, 255, 0.086)');
+  await page.evaluate(() => applyColors({ ac: '#ff0000' })); await page.waitForTimeout(250);
+  for (const sel of ['#opts', '#goalEdit', '#fav', '.rail']) assert.match(await edge(sel), /^rgba\(255, 0, 0, 0\.2/, sel);
+  await page.hover('#opts'); await page.waitForTimeout(250); assert.match(await edge('#opts'), /^rgba\(255, 0, 0, 0\.6/); assert.deepEqual(errors, []);
+});
+test('les trois vignettes suivent le thème et reviennent aux couleurs d’origine', async () => {
+  await page.addInitScript(() => { window.api = new Proxy({ onColors: f => { window.theme = f; } }, { get: (t, k) => t[k] || (() => {}) }); });
+  for (const [file, box] of [['panel', '#panel'], ['map', '#box'], ['queue', '#queue']]) {
+    await page.goto(page0.replace('index.html', file + '.html'));
+    const border = c => page.evaluate(([c, box]) => { theme(c); return getComputedStyle(document.querySelector(box)).borderTopColor; }, [c, box]);
+    assert.equal(await border(undefined), 'rgb(124, 131, 255)', file); assert.equal(await border({ ac: '#ff0000', ac2: '#00ff00', bg: '#200000' }), 'rgb(255, 0, 0)', file); assert.equal(await border({}), 'rgb(124, 131, 255)', file);
+  }
+  assert.deepEqual(errors, []);
+});
