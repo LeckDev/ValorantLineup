@@ -149,6 +149,21 @@ test('le panneau reste lisible sans image ou avec une image introuvable', async 
   await page.evaluate(() => show({ title: 'x', desc: '1 charge', images: [{ url: 'file:///absente.png', dots: [] }] }));
   assert.match(await page.innerText('#panel'), /1 charge/); assert.deepEqual(errors, []);
 });
+test('la vignette des screens en attente suit les captures et les annulations', async () => {
+  await page.setViewportSize({ width: 576, height: 86 });
+  await page.addInitScript(() => { window.api = { onQueue: f => { window.queue = f; } }; });
+  await page.goto(page0.replace('index.html', 'queue.html'));
+  const see = (q, keys = {}) => page.evaluate(([q, own]) => { queue(q, { ...mergeKeys(), ...own }); return [...document.querySelector('#queue').children].map(e => [...e.childNodes].map(n => n.textContent).join(' ')); }, [q, keys]);
+  assert.deepEqual(await see([]), []); assert.ok(!await visible('#queue'));
+  assert.deepEqual(await see([{ pos: 'a', aim: [] }]), ['F7 Position']);
+  assert.deepEqual(await see([{ pos: 'a', aim: ['b'] }]), ['F7 Position', 'F8 Visée']);
+  const full = { pos: 'a', aim: ['b', 'c'], result: 'd' };
+  assert.deepEqual(await see([{ ...full, done: true }, { ...full, done: true }, full]), ['F7 Position', 'F8 Visée ×2', 'F9 Résultat', '+ 2 lineups en attente']);
+  assert.ok(await page.evaluate(() => { const r = document.querySelector('#queue').getBoundingClientRect(); return r.right <= innerWidth && r.top >= 0; }));
+  assert.deepEqual(await see([{ ...full, done: true }]), ['1 lineup en attente']);
+  assert.deepEqual(await see([{ pos: '', aim: ['b'] }], { aim: 'Alt+V' }), ['Alt + V Visée']);
+  assert.deepEqual(await see([{ pos: 'a', aim: [] }], { pos: '' }), ['Position']); assert.deepEqual(errors, []);
+});
 test('la vignette montre d’abord la position et le résultat, puis la visée', async () => {
   const url = 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'><path d='M0 0H1920V1080H0Z' fill='#456'/></svg>");
   const l = { title: 'x', desc: '3 charges', images: [{ url, dots: [] }], pos: url, result: url, pageKey: 'Alt + F' };

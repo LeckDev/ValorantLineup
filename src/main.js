@@ -61,6 +61,25 @@ function syncPanel() {
     place(TOPMOST, panel);
   } else if (panel.isVisible()) panel.hide();
 }
+// Screens en attente, en bas à gauche pendant le mode création
+let tray, pending = false;
+function trayBounds() {
+  const { x, y, width, height } = screen.getPrimaryDisplay().bounds, h = Math.round(height * .08);
+  return { x: x + Math.round(width * .012), y: y + Math.round(height * .92) - h, width: Math.round(width * .3), height: h };
+}
+function sendQueue() {
+  if (!tray || tray.isDestroyed()) return;
+  const q = queue();
+  pending = q.length > 0;
+  tray.webContents.send('queue', q, keys);
+  syncTray();
+}
+function syncTray() {
+  if (creation && pending && inGame()) {
+    if (!tray.isVisible()) { tray.setBounds(trayBounds()); tray.showInactive(); }
+    place(TOPMOST, tray);
+  } else if (tray.isVisible()) tray.hide();
+}
 ipcMain.handle('panel', (_, l) => {
   if (creation || !isGame(back)) return false;
   panel.webContents.send('panel', l);
@@ -96,6 +115,7 @@ function saveKeys(k) {
   // Seuls les changements sont enregistrés
   const own = Object.fromEntries(SHORTCUTS.filter(s => k[s.id] !== s.key).map(s => [s.id, k[s.id]]));
   fs.writeFileSync(settingsFile(), JSON.stringify({ keys: own }, null, 1));
+  sendQueue();
   return keys;
 }
 ipcMain.handle('keys', () => keys);
@@ -111,7 +131,7 @@ ipcMain.handle('setKey', (_, id, key) => {
 function watch() {
   // Un clic dans le jeu peut le faire repasser devant : avec Alt+S, l'overlay reste au premier plan
   if (peeking && shown() && !win.isFocused()) place(TOPMOST);
-  syncPanel();
+  syncPanel(); syncTray();
   const playing = creation && inGame();
   // Le flux reste ouvert 2 minutes après avoir quitté le jeu, pour être prêt au retour
   if (playing) { lastPlayed = Date.now(); if (!streaming) startStream(); }
@@ -133,6 +153,12 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
   panel.setIgnoreMouseEvents(true);
   panel.loadFile(path.join(__dirname, 'panel.html'));
+  tray = new BrowserWindow({ ...trayBounds(), show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
+  tray.setIgnoreMouseEvents(true);
+  tray.setContentProtection(true); // absente des captures d'écran, sinon elle serait sur les screens suivants
+  tray.webContents.on('did-finish-load', sendQueue);
+  tray.loadFile(path.join(__dirname, 'queue.html'));
   win.on('closed', () => { clearInterval(watcher); app.quit(); });
   // Différé : ces événements arrivent pendant un appel à user32, en relancer un aussitôt fait planter l'application
   const later = fn => setTimeout(() => { if (!win.isDestroyed()) fn(); }, 0);
@@ -163,6 +189,7 @@ const queue = () => fs.existsSync(queueFile()) ? JSON.parse(fs.readFileSync(queu
 function setQueue(q) {
   fs.writeFileSync(queueFile(), JSON.stringify(q));
   if (!win.isDestroyed()) win.webContents.send('captures', q.length);
+  sendQueue();
 }
 let grabber, streaming = false, lastPlayed = 0;
 async function startStream() {
