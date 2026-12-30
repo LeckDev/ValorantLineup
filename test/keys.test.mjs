@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { SHORTCUTS, keyOf, keyLabel, keyProblem, mergeKeys } = createRequire(import.meta.url)('../src/keys.js');
+const { SHORTCUTS, gameKey, gameKeys, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys } = createRequire(import.meta.url)('../src/keys.js');
 const press = (key, code, mods = {}) => keyOf({ key, code, ...mods });
 
 test('les raccourcis d’origine sont tous valides et différents', () => {
@@ -25,4 +25,17 @@ test('des réglages abîmés ou en double ne bloquent pas l’application', () =
   for (const bad of [null, 3, 'x', { overlay: 5 }, { overlay: '' }, { overlay: 'Alt+É' }]) assert.equal(mergeKeys(bad).overlay, 'Alt+D');
   const keys = mergeKeys({ view: 'F', panel: '' });
   assert.deepEqual([keys.view, keys.fav, keys.panel], ['F', '', '']);
+});
+test('en jeu, les filtres prennent une touche en plus, sans gêner les autres raccourcis', () => {
+  const plain = mergeKeys(), keys = { ...plain, mod: 'Alt' };
+  assert.deepEqual(gameKeys('goal:Info', plain), ['4', 'Shift+4', 'Ctrl+4']); assert.deepEqual(gameKeys('goal:Info', keys), ['Alt+4']);
+  assert.deepEqual(gameKeys('view', { ...plain, view: 'Alt+A' }), ['Alt+A']); assert.deepEqual(gameKeys('view', { ...plain, view: '' }), []);
+  for (const s of SHORTCUTS) assert.equal(gameProblem(s.id, plain), '');
+  assert.equal(gameKey('view', keys), 'Alt+A'); assert.equal(gameKey('goal:Info', { ...keys, mod: 'Ctrl+Alt' }), 'Ctrl+Alt+4');
+  assert.equal(gameKey('view', { ...keys, view: 'Ctrl+A' }), 'Ctrl+Alt+A'); assert.equal(gameKey('view', { ...keys, view: '' }), '');
+  for (const s of SHORTCUTS) assert.equal(gameProblem(s.id, keys), '');
+  assert.match(gameProblem('view', { ...keys, view: 'D' }), /à la fois/); assert.match(gameProblem('map', { ...keys, map: 'Alt+4' }), /Info/);
+  assert.match(gameProblem('mod', { ...keys, panel: 'Ctrl+A', mod: 'Ctrl' }), /à la fois/); assert.equal(gameProblem('fav', { ...keys, view: 'D' }), '');
+  assert.equal(mergeKeys({ mod: 'Ctrl' }).mod, 'Ctrl'); assert.equal(mergeKeys({ mod: 'X' }).mod, ''); assert.ok(keyProblem('mod', 'X', keys)); assert.equal(keyProblem('mod', '', keys), '');
+  assert.equal(plain.map, 'Alt'); assert.equal(mergeKeys({ map: 'Alt+C' }).map, 'Alt+C'); assert.ok(keyProblem('panel', 'Alt', keys)); // Alt seul : pour la vignette de la map uniquement
 });

@@ -548,9 +548,31 @@ document.addEventListener('keydown', e => {
   const key = keyOf(e), id = key && SHORTCUTS.find(s => !s.global && keys[s.id] === key)?.id;
   if (!id) return;
   e.preventDefault();
+  filter(id);
+});
+function filter(id) {
   const target = id === 'view' ? `[data-view]:not(.on)` : id === 'side' ? `[data-side]:not(.on)` : id === 'fav' ? '#fav' : `#goalBar [data-goal="${id.slice(5)}"]`;
   $(target)?.click(); // un filtre sans lineup est désactivé : la touche ne fait rien
+}
+// Vignette de la map en jeu : main.js demande à l'afficher (sans id) ou à changer un filtre, on lui renvoie la map à jour
+api.onMap(id => {
+  if (!maps) return;
+  if (!draft && !$('dialog[open]')) { // une lineup en cours d'édition n'est jamais perdue
+    $('#picker').hidden = true;
+    if (!$('#detail').hidden) close();
+    if (id) filter(id); else { $('#map').setAttribute('viewBox', '0 0 1024 1024'); reset(); }
+  }
+  api.mapView(mapView());
 });
+function mapView() {
+  const chip = (id, label, on, off) => ({ key: keys[id] && keyLabel(keys[id]), label, on, off });
+  return {
+    svg: $('#map').innerHTML, name: map().displayName, sub: $('#sub').textContent, empty: !list().length,
+    help: `${keys.mod ? keyLabel(keys.mod) + ' + touche · ' : ''}${keyLabel(keys.overlay)} : choisir`,
+    modes: [chip('view', S.view === 'start' ? 'Départs' : 'Arrivées', true), chip('side', S.side === 'défense' ? 'Défense' : 'Attaque', true), chip('fav', 'Favoris', S.fav)],
+    goals: $$('#goalBar [data-goal]').map(b => chip('goal:' + b.dataset.goal, `${goalLabel(b.dataset.goal)} ${b.querySelector('small').textContent}`, b.classList.contains('on'), b.disabled))
+  };
+}
 // Clic droit : annule le point en cours, sinon recentre la map
 $('#map').oncontextmenu = e => {
   e.preventDefault();

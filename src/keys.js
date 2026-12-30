@@ -4,11 +4,15 @@ const SHORTCUTS = [
   { id: 'overlay', key: 'Alt+D', group: 'En jeu', label: 'Ouvrir ou masquer la map', global: true },
   { id: 'panel', key: 'Alt+S', group: 'En jeu', label: 'Afficher ou masquer la vignette', global: true },
   { id: 'page', key: 'Alt+F', group: 'En jeu', label: 'Vignette : position ↔ visée', global: true },
+  // « Alt » seul : au relâchement, voir watchAlt() dans main.js
+  { id: 'map', key: 'Alt', group: 'En jeu', label: 'Vignette de la map, à filtrer', global: true },
   { id: 'pos', key: 'F7', group: 'Captures (mode création)', label: 'Screen de position', global: true },
   { id: 'aim', key: 'F8', group: 'Captures (mode création)', label: 'Screen de visée', global: true },
   { id: 'result', key: 'F9', group: 'Captures (mode création)', label: 'Screen du résultat', global: true },
   { id: 'next', key: 'F10', group: 'Captures (mode création)', label: 'Lineup suivante', global: true },
   { id: 'undo', key: 'F6', group: 'Captures (mode création)', label: 'Supprimer le dernier screen', global: true },
+  // Ajoutée aux touches de filtres quand la vignette de la map est affichée en jeu ; vide : les touches seules, que le jeu ne reçoit plus
+  { id: 'mod', key: '', group: 'Filtres (sur la map)', label: 'En jeu, touche à ajouter' },
   { id: 'view', key: 'A', group: 'Filtres (sur la map)', label: 'Arrivées ↔ Départs' },
   { id: 'side', key: 'E', group: 'Filtres (sur la map)', label: 'Attaque ↔ Défense' },
   { id: 'fav', key: 'F', group: 'Filtres (sur la map)', label: 'Favoris' },
@@ -19,6 +23,7 @@ const SHORTCUTS = [
   { id: 'goal:Info', key: '4', group: 'Filtres (sur la map)', label: 'Info' },
   { id: 'goal:Retake', key: '5', group: 'Filtres (sur la map)', label: 'Retake' }
 ];
+const MODS = ['', 'Alt', 'Ctrl', 'Ctrl+Alt', 'Alt+Shift'];
 const NAMED = { Space: 'Espace', Tab: 'Tab', Up: '↑', Down: '↓', Left: '←', Right: '→', Insert: 'Inser', Delete: 'Suppr', Home: 'Début', End: 'Fin', PageUp: 'Page ↑', PageDown: 'Page ↓' };
 const VALID = new RegExp(`^(Ctrl\\+)?(Alt\\+)?(Shift\\+)?([A-Z]|\\d|num\\d|F([1-9]|1\\d|2[0-4])|${Object.keys(NAMED).join('|')})$`);
 const DIRECT = /^(F\d+|num\d|Insert|Home|End|PageUp|PageDown)$/; // utilisables seules en jeu sans gêner les commandes
@@ -38,11 +43,35 @@ const keyLabel = key => key ? key.split('+').map(k => k === 'Shift' ? 'Maj' : NA
 function keyProblem(id, key, keys) {
   const s = SHORTCUTS.find(s => s.id === id);
   if (!s || typeof key !== 'string') return 'Raccourci inconnu.';
+  if (id === 'mod') return MODS.includes(key) ? '' : 'Cette touche n’est pas utilisable.';
+  if (id === 'map' && key === 'Alt') return '';
   if (!key) return id === 'overlay' ? 'Ce raccourci est indispensable pour ouvrir la map.' : '';
   if (!VALID.test(key)) return 'Cette touche n’est pas utilisable.';
   if (s.global && !/Ctrl|Alt/.test(key) && !DIRECT.test(key.replace('Shift+', ''))) return `« ${keyLabel(key)} » serait bloquée en jeu : ajoute Alt ou Ctrl, ou choisis une touche F1 à F24.`;
   const other = SHORTCUTS.find(o => o.id !== id && keys[o.id] === key);
   return other ? `« ${keyLabel(key)} » sert déjà à : ${other.label}.` : '';
+}
+// Touche d'un filtre en jeu : avec Alt comme touche ajoutée, « A » devient « Alt+A »
+function gameKey(id, keys) {
+  if (!keys[id]) return '';
+  const parts = [...keys.mod.split('+'), ...keys[id].split('+')], mods = ['Ctrl', 'Alt', 'Shift'];
+  return [...mods.filter(m => parts.includes(m)), parts[parts.length - 1]].join('+');
+}
+// Touches à réserver pour un filtre. Sans touche ajoutée, il doit aussi répondre en marchant (Maj) ou accroupi (Ctrl)
+function gameKeys(id, keys) {
+  const key = gameKey(id, keys);
+  return !key ? [] : keys.mod || key.includes('+') ? [key] : [key, 'Shift+' + key, 'Ctrl+' + key];
+}
+const FILTERS = SHORTCUTS.filter(s => !s.global && s.id !== 'mod').map(s => s.id);
+// Raison de refuser un changement parce qu'un filtre, en jeu, tomberait sur un autre raccourci.
+// `page` n'est pas concerné : il ne sert que sur l'autre vignette
+function gameProblem(id, keys) {
+  for (const f of FILTERS) for (const g of SHORTCUTS) {
+    if (!g.global || g.id === 'page' || !keys[f] || keys[g.id] !== gameKey(f, keys) || ![f, g.id, 'mod'].includes(id)) continue;
+    const label = i => SHORTCUTS.find(s => s.id === i).label;
+    return `En jeu, « ${keyLabel(keys[g.id])} » servirait à la fois à : ${g.label} et ${label(f)}.`;
+  }
+  return '';
 }
 // Raccourcis enregistrés, complétés par ceux d'origine ; une valeur invalide ou en double est ignorée
 function mergeKeys(saved) {
@@ -51,4 +80,4 @@ function mergeKeys(saved) {
   for (const s of SHORTCUTS) if (!(s.id in keys)) keys[s.id] = keyProblem(s.id, s.key, keys) ? '' : s.key;
   return keys;
 }
-if (typeof module !== 'undefined') module.exports = { SHORTCUTS, keyOf, keyLabel, keyProblem, mergeKeys };
+if (typeof module !== 'undefined') module.exports = { SHORTCUTS, FILTERS, MODS, gameKey, gameKeys, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys };

@@ -14,7 +14,9 @@ Valorant doit être en **plein écran fenêtré**.
 |---|---|
 | Alt + D | Ouvrir la map ou la ramener devant ; la masquer si elle est déjà active |
 | Alt + S | Afficher / masquer la vignette de la dernière lineup choisie (la map si aucune n'est choisie), sans quitter le jeu |
-| Alt + F | Vignette : passer de la position et du résultat à la visée, et inversement |
+| Alt seul, au relâchement | Afficher / masquer la map dans une vignette, à filtrer sans quitter le jeu |
+| A / E / F et 1 à 5 | Filtres de cette vignette, comme sur la map ; tant qu'elle est affichée, le jeu ne reçoit plus ces touches |
+| Alt + F | Vignette d'une lineup : passer de la position et du résultat à la visée, et inversement |
 | F7 | Capturer la position (mode création) |
 | F8 | Capturer la visée (mode création) |
 | F9 | Capturer le résultat final (mode création) |
@@ -26,6 +28,8 @@ Valorant doit être en **plein écran fenêtré**.
 Tous ces raccourcis se changent dans les options (**⚙**).
 
 En jeu, un clic sur une lineup l'affiche dans une vignette à droite et rend la souris au jeu. En mode création ou hors du jeu, elle s'ouvre en grand.
+
+Pour filtrer sans alt-tab : Alt relâché seul affiche la map, 4 garde par exemple les lineups d'info, puis Alt + D ouvre la map avec les mêmes filtres pour choisir une lineup. Pour garder ces touches en jeu, les options permettent d'ajouter Alt ou Ctrl aux filtres. Cette vignette est désactivée en mode création.
 
 En mode création, les screens déjà pris s'affichent en bas à gauche du jeu. Cette vignette n'apparaît pas sur les captures d'écran, ni dans les enregistrements vidéo.
 

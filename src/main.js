@@ -13,7 +13,8 @@ const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(void
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void *h, _Out_ uint8_t *buf, int max)');
 const SetWindowPos = user32.func('bool __stdcall SetWindowPos(void *h, intptr_t after, int x, int y, int w, int h2, uint32_t flags)');
 const ShowWindow = user32.func('bool __stdcall ShowWindow(void *h, int cmd)');
-let watcher, recording = false; // recording : un raccourci est en cours de saisie dans les options
+const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int key)');
+let watcher, altWatcher, recording = false; // recording : un raccourci est en cours de saisie dans les options
 function isGame(h) {
   if (!h) return false;
   const buf = Buffer.alloc(512);
@@ -29,7 +30,7 @@ let peeking = false, back = null; // back : fenêtre à retrouver quand on masqu
 // Alt+D : fenêtre classique, ramenée devant tout puis libre de passer derrière au prochain clic ailleurs
 function show() {
   if (!win.isFocused()) back = GetForegroundWindow();
-  peeking = panelOn = false;
+  peeking = panelOn = mapOn = false;
   if (win.isMinimized()) win.restore();
   place(TOPMOST); place(NORMAL);
   win.show(); win.focus();
@@ -54,13 +55,25 @@ function panelBounds() {
   const { x, y, width, height } = screen.getPrimaryDisplay().bounds, w = Math.round(width * .26);
   return { x: x + width - w - Math.round(width * .01), y: y + Math.round(height * .19), width: w, height: Math.round(height * .72) };
 }
-// Visible seulement quand le jeu est au premier plan
-function syncPanel() {
-  if (panelOn && !creation && inGame()) {
-    if (!panel.isVisible()) { panel.setBounds(panelBounds()); panel.showInactive(); }
-    place(TOPMOST, panel);
-  } else if (panel.isVisible()) panel.hide();
+// Vignette de la map : la map de l'overlay, recopiée dans un coin et filtrée au clavier
+let mapWin, mapOn = false, mapReady = false; // mapReady : la copie à jour est affichable
+function mapBounds() {
+  const { x, y, width, height } = screen.getPrimaryDisplay().bounds, w = Math.round(Math.min(width * .34, height * .61));
+  return { x: x + width - w - Math.round(width * .01), y: y + Math.round(height * .16), width: w, height: Math.round(height * .78) };
 }
+// Vignette sans focus, visible seulement quand le jeu est au premier plan
+function float(w, on, bounds) {
+  if (on && inGame()) {
+    if (!w.isVisible()) { w.setBounds(bounds()); w.showInactive(); }
+    place(TOPMOST, w);
+  } else if (w.isVisible()) w.hide();
+}
+function syncPanel() {
+  float(panel, panelOn && !creation, panelBounds);
+  float(mapWin, mapOn && mapReady && !creation, mapBounds);
+}
+ipcMain.on('mapView', (_, v) => mapWin.webContents.send('mapView', v));
+ipcMain.on('mapReady', () => { mapReady = true; syncPanel(); });
 // Screens en attente, en bas à gauche pendant le mode création
 let tray, pending = false;
 function trayBounds() {
@@ -74,12 +87,7 @@ function sendQueue() {
   tray.webContents.send('queue', q, keys);
   syncTray();
 }
-function syncTray() {
-  if (creation && pending && inGame()) {
-    if (!tray.isVisible()) { tray.setBounds(trayBounds()); tray.showInactive(); }
-    place(TOPMOST, tray);
-  } else if (tray.isVisible()) tray.hide();
-}
+function syncTray() { float(tray, creation && pending, trayBounds); }
 ipcMain.handle('panel', (_, l) => {
   if (creation || !isGame(back)) return false;
   panel.webContents.send('panel', l);
@@ -89,12 +97,27 @@ ipcMain.handle('panel', (_, l) => {
 ipcMain.on('panelReady', () => { panelOn = panelHas = true; syncPanel(); syncKeys(); });
 const actions = {
   overlay: () => { if (shown() && win.isFocused()) hide(); else if (shown() || inGame()) show(); },
-  panel: () => { if (shown() && (peeking || win.isFocused())) hide(); else if (inGame()) { if (panelHas && !creation) { panelOn = !panelOn; syncPanel(); } else peek(); } },
+  panel: () => {
+    const map = mapOn; mapOn = false; // la vignette de la lineup prend la place de celle de la map
+    if (shown() && (peeking || win.isFocused())) hide();
+    else if (inGame()) { if (panelHas && !creation) panelOn = map || !panelOn; else peek(); }
+    syncPanel(); setImmediate(syncKeys);
+  },
+  map: () => {
+    if (creation || !inGame()) return;
+    mapOn = !mapOn; mapReady = false;
+    if (mapOn) {
+      panelOn = false;
+      if (shown() && peeking) hide();
+      win.webContents.send('map');
+    }
+    syncPanel(); setImmediate(syncKeys);
+  },
   page: () => panel.webContents.send('page'),
   pos: () => capture('pos'), aim: () => capture('aim'), result: () => capture('result'), next: () => nextCapture(), undo: () => undoCapture()
 };
 // Raccourcis réservés dans Windows seulement quand ils servent
-const { mergeKeys, keyProblem, SHORTCUTS } = require('./keys');
+const { mergeKeys, keyProblem, gameProblem, gameKeys, FILTERS, SHORTCUTS } = require('./keys');
 const settingsFile = () => path.join(dir(), 'settings.json');
 function readKeys() { try { return mergeKeys(JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).keys); } catch { return mergeKeys(); } }
 let keys = readKeys();
@@ -104,11 +127,32 @@ function syncKeys() {
     (game || shown()) && 'overlay', // même quand l'overlay est derrière, pour le ramener
     (game || (shown() && (peeking || win.isFocused()))) && 'panel',
     game && panelOn && !creation && 'page',
+    game && !creation && keys.map !== 'Alt' && 'map',
     ...(game && creation ? ['pos', 'aim', 'result', 'next', 'undo'] : [])
   ].filter(id => id && keys[id]);
-  const wanted = new Map(ids.map(id => [keys[id], id]));
+  // Les filtres d'abord : en cas de touche commune, le raccourci principal l'emporte
+  const filters = !recording && game && mapOn && !creation ? FILTERS : [];
+  const wanted = new Map([...filters.flatMap(id => gameKeys(id, keys).map(k => [k, id])), ...ids.map(id => [keys[id], id])]);
   for (const [k, id] of bound) if (wanted.get(k) !== id) { globalShortcut.unregister(k); bound.delete(k); }
-  for (const [k, id] of wanted) if (!bound.has(k) && globalShortcut.register(k, actions[id])) bound.set(k, id);
+  for (const [k, id] of wanted) {
+    const run = actions[id] || (() => win.webContents.send('map', id));
+    if (!bound.has(k) && globalShortcut.register(k, () => { if (k.includes('Alt')) lastAlt = Date.now(); run(); })) bound.set(k, id);
+  }
+}
+// Vignette de la map quand Alt (gauche) est relâché sans avoir servi à un raccourci de l'app ni à un alt-tab.
+// Les autres touches tenues ne comptent pas. Alt n'est regardé que si le jeu est au premier plan
+const ALT = 0xA4, TAB = 0x09, held = key => (GetAsyncKeyState(key) & 0x8000) !== 0;
+let gameFront = false, altSince = 0, lastAlt = 0; // altSince : début de l'appui, 0 si relâché, -1 si à ignorer
+function watchAlt() {
+  if (keys.map !== 'Alt' || !gameFront || creation || recording) { altSince = -1; return; }
+  if (held(ALT)) {
+    if (!altSince) altSince = Date.now();
+    if (held(TAB)) altSince = -1;
+    return;
+  }
+  const since = altSince; altSince = 0;
+  // Court délai : le raccourci tapé juste avant peut arriver après le relâchement
+  if (since > 0) setTimeout(() => { if (lastAlt < since - 50 && !win.isDestroyed() && inGame()) actions.map(); }, 30);
 }
 function saveKeys(k) {
   keys = k;
@@ -122,8 +166,8 @@ ipcMain.handle('keys', () => keys);
 ipcMain.handle('resetKeys', () => saveKeys(mergeKeys()));
 ipcMain.on('recording', (_, on) => { recording = on; syncKeys(); });
 ipcMain.handle('setKey', (_, id, key) => {
-  let error = keyProblem(id, key, keys);
-  if (!error && key && SHORTCUTS.find(s => s.id === id).global && !globalShortcut.isRegistered(key)) {
+  let error = keyProblem(id, key, keys) || gameProblem(id, { ...keys, [id]: key });
+  if (!error && key && key !== 'Alt' && SHORTCUTS.find(s => s.id === id).global && !globalShortcut.isRegistered(key)) {
     if (globalShortcut.register(key, () => {})) globalShortcut.unregister(key); else error = 'Ce raccourci est déjà pris par une autre application.';
   }
   return { keys: error ? keys : saveKeys({ ...keys, [id]: key }), error };
@@ -132,7 +176,8 @@ function watch() {
   // Un clic dans le jeu peut le faire repasser devant : avec Alt+S, l'overlay reste au premier plan
   if (peeking && shown() && !win.isFocused()) place(TOPMOST);
   syncPanel(); syncTray();
-  const playing = creation && inGame();
+  gameFront = inGame();
+  const playing = creation && gameFront;
   // Le flux reste ouvert 2 minutes après avoir quitté le jeu, pour être prêt au retour
   if (playing) { lastPlayed = Date.now(); if (!streaming) startStream(); }
   else if (streaming && (!creation || Date.now() - lastPlayed > 120000)) { streaming = false; grabber.webContents.send('stop'); }
@@ -149,22 +194,26 @@ app.whenReady().then(() => {
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
   grabber.loadFile(path.join(__dirname, 'capture.html'));
-  panel = new BrowserWindow({ ...panelBounds(), show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
-  panel.setIgnoreMouseEvents(true);
-  panel.loadFile(path.join(__dirname, 'panel.html'));
-  tray = new BrowserWindow({ ...trayBounds(), show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
-  tray.setIgnoreMouseEvents(true);
+  // Vignettes par-dessus le jeu : sans focus et traversées par la souris
+  const floating = (file, bounds) => {
+    const w = new BrowserWindow({ ...bounds(), show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
+    w.setIgnoreMouseEvents(true);
+    w.loadFile(path.join(__dirname, file));
+    return w;
+  };
+  panel = floating('panel.html', panelBounds);
+  mapWin = floating('map.html', mapBounds);
+  tray = floating('queue.html', trayBounds);
   tray.setContentProtection(true); // absente des captures d'écran, sinon elle serait sur les screens suivants
   tray.webContents.on('did-finish-load', sendQueue);
-  tray.loadFile(path.join(__dirname, 'queue.html'));
-  win.on('closed', () => { clearInterval(watcher); app.quit(); });
+  win.on('closed', () => { clearInterval(watcher); clearInterval(altWatcher); app.quit(); });
   // Différé : ces événements arrivent pendant un appel à user32, en relancer un aussitôt fait planter l'application
   const later = fn => setTimeout(() => { if (!win.isDestroyed()) fn(); }, 0);
   win.on('blur', () => later(() => { back = GetForegroundWindow(); if (peeking && shown()) place(TOPMOST); }));
   win.on('minimize', () => { peeking = false; later(() => { if (!peeking) place(NORMAL); }); win.webContents.send('hidden'); });
   watcher = setInterval(watch, 250);
+  altWatcher = setInterval(watchAlt, 20);
   win.webContents.once('did-finish-load', checkUpdates);
 });
 // Mises à jour : téléchargées depuis les Releases GitHub, installées sur demande ou à la fermeture
@@ -180,7 +229,7 @@ function checkUpdates() {
 }
 app.on('window-all-closed', () => app.quit());
 // Arrêtée avant que les fenêtres disparaissent, sinon elle échoue sur une fenêtre détruite et bloque la fermeture
-app.on('before-quit', () => clearInterval(watcher));
+app.on('before-quit', () => { clearInterval(watcher); clearInterval(altWatcher); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
 // Captures prises en jeu (position, visées, résultat), en file d'attente : { pos, aim: [], result, log } ; log garde l'ordre des prises

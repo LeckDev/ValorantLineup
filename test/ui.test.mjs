@@ -32,8 +32,8 @@ beforeEach(async () => {
   await page.route('https://**', r => r.abort());
   await page.addInitScript(({ maps, agents, lineups }) => {
     window.api = { panel: async l => { window.sent = l; return !!window.inGame; }, keys: async () => mergeKeys(), recording: on => { window.rec = on; },
-      setKey: async (id, key) => { const error = keyProblem(id, key, keys); return { keys: error ? keys : { ...keys, [id]: key }, error }; }, resetKeys: async () => mergeKeys(), load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
-      onCaptures() {}, setCreation() {}, onHide: f => { window.hideOverlay = f; }, onUpdate: f => { window.updateReady = f; }, installUpdate: () => { window.installed = true; } };
+      setKey: async (id, key) => { const error = keyProblem(id, key, keys) || gameProblem(id, { ...keys, [id]: key }); return { keys: error ? keys : { ...keys, [id]: key }, error }; }, resetKeys: async () => mergeKeys(), load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
+      onCaptures() {}, setCreation() {}, onMap: f => { window.askMap = f; }, mapView: v => { window.view = v; }, onHide: f => { window.hideOverlay = f; }, onUpdate: f => { window.updateReady = f; }, installUpdate: () => { window.installed = true; } };
     window.fetch = async u => ({ json: async () => ({ data: u.includes('maps') ? maps : agents }) });
     if (!localStorage.getItem('prefs')) localStorage.setItem('prefs', JSON.stringify({ map: 'm', agent: { m: 'a' }, abs: {} }));
   }, { maps, agents, lineups });
@@ -148,6 +148,34 @@ test('le panneau reste lisible sans image ou avec une image introuvable', async 
   await openPanel({ title: 'x', desc: '3 charges', images: [] }); assert.match(await page.innerText('#panel'), /3 charges/);
   await page.evaluate(() => show({ title: 'x', desc: '1 charge', images: [{ url: 'file:///absente.png', dots: [] }] }));
   assert.match(await page.innerText('#panel'), /1 charge/); assert.deepEqual(errors, []);
+});
+test('la vignette de la map suit les filtres, que l’overlay garde ensuite', async () => {
+  const ask = id => page.evaluate(id => { askMap(id); return view; }, id), marks = v => v.svg.match(/class="m mk"/g).length;
+  await click(420, 400); await page.waitForSelector('#detail:not([hidden])');
+  let v = await ask(); assert.ok(await visible('#home')); // une lineup restée ouverte laisse place à la map
+  assert.equal(v.name, 'Bind'); assert.deepEqual(v.modes.map(m => m.key + ' ' + m.label), ['A Arrivées', 'E Attaque', 'F Favoris']); assert.match(v.help, /^Alt \+ D : choisir/);
+  const all = marks(v); await page.evaluate(() => { data.forEach(l => { if (l.id < 3) l.goal = 'Info'; }); });
+  await ask(); v = await ask('goal:Info'); assert.ok(marks(v) < all); assert.ok(v.goals.find(g => g.label === 'Info 2').on);
+  v = await ask('view'); assert.equal(v.modes[0].label, 'Départs'); assert.equal(marks(v), 2);
+  assert.ok(await page.evaluate(() => document.querySelector('[data-goal=Info]').classList.contains('on') && document.querySelector('[data-view=start]').classList.contains('on')));
+  v = await ask('side'); assert.ok(v.empty);
+  await page.setViewportSize({ width: 653, height: 842 });
+  await page.addInitScript(() => { window.api = { onMapView: f => { window.show = f; }, mapReady: () => { window.ready = true; } }; });
+  await page.goto(page0.replace('index.html', 'map.html')); await page.evaluate(v => show(v), v);
+  assert.ok(await page.evaluate(() => ready && document.querySelector('#box').getBoundingClientRect().bottom <= innerHeight)); assert.match(await page.innerText('#box'), /Aucune lineup/); assert.deepEqual(errors, []);
+});
+test('dans les options, Alt seul est accepté pour la vignette de la map seulement', async () => {
+  const label = id => page.innerText(`button[data-key=${id}]`), wait = v => page.waitForFunction(v => keys.map === v && !recording, v);
+  await page.click('#opts'); assert.equal(await label('map'), 'Alt');
+  await page.click('button[data-key=map]'); await page.keyboard.press('Alt+C'); await wait('Alt+C'); assert.equal(await label('map'), 'Alt + C');
+  await page.click('button[data-key=map]'); await page.keyboard.press('Alt'); await wait('Alt'); assert.equal(await label('map'), 'Alt');
+  await page.click('button[data-key=panel]'); await page.keyboard.press('Alt'); assert.equal(await label('panel'), 'Appuie…'); await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => keys.panel), 'Alt+S'); assert.deepEqual(errors, []);
+});
+test('un filtre en jeu ne fait pas perdre une lineup en cours d’édition', async () => {
+  await click(420, 400); await page.click('#edit'); await page.fill('#fDesc', 'en cours');
+  await page.evaluate(() => { askMap(); askMap('view'); });
+  assert.ok(await visible('#dlg')); assert.equal(await page.inputValue('#fDesc'), 'en cours'); assert.deepEqual(errors, []);
 });
 test('la vignette des screens en attente suit les captures et les annulations', async () => {
   await page.setViewportSize({ width: 576, height: 86 });
