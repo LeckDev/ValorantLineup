@@ -92,3 +92,4 @@ header{background:transparent;border:0}header button{min-width:var(--h)}
 kbd{font:600 11px/1 inherit;font-family:inherit;padding:3px 5px;border-radius:5px;background:#ffffff1c;color:inherit;opacity:.75}
 #options{width:880px;height:auto;max-height:92vh;overflow:auto;padding:18px 20px}#options[open]{display:grid;gap:10px}#options b{flex:1;font-size:18px;align-self:center}#optClose{width:var(--h);padding:0;flex:none}
 #keyList{display:grid;grid-template-columns:1fr 1fr;gap:4px 32px}#keyList section{display:grid;gap:4px;align-content:start}#keyList section:last-child{grid-area:1/2/3/3}#keyList h4{margin:8px 0 2px}#keyList label{display:flex;align-items:center;justify-content:space-between;gap:12px}#keyList button{width:140px;flex:none}#keyList button.on{background:var(--g)}#keyError{margin:0;color:var(--red)}#keyError:empty{display:none}
+#opts,#opts~button{width:var(--h);padding:0}#opts{font-size:18px}

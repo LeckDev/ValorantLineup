@@ -23,7 +23,7 @@ Valorant doit être en **plein écran fenêtré**.
 | A / E / F | Sur la map : arrivées ou départs / attaque ou défense / favoris |
 | 1 à 5 | Sur la map : Anti-trap, Damage, Post-plant, Info, Retake |
 
-Tous ces raccourcis se changent dans **⚙ Options**.
+Tous ces raccourcis se changent dans les options (**⚙**).
 
 En jeu, un clic sur une lineup l'affiche dans une vignette à droite et rend la souris au jeu. En mode création ou hors du jeu, elle s'ouvre en grand.
 
