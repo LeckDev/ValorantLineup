@@ -15,7 +15,7 @@ Valorant doit être en **plein écran fenêtré**.
 | Alt + D | Ouvrir la map ou la ramener devant ; la masquer si elle est déjà active |
 | Alt + S | Afficher / masquer la vignette de la dernière lineup choisie (la map si aucune n'est choisie), sans quitter le jeu |
 | Alt seul, au relâchement | Afficher la map dans une vignette, à filtrer sans quitter le jeu ; si une vignette est affichée (map ou lineup), la fermer |
-| A / E / F et 1 à 5 | Filtres de cette vignette, comme sur la map ; tant qu'elle est affichée, le jeu ne reçoit plus ces touches |
+| A / E / F et 1 à 9 | Filtres de cette vignette, comme sur la map ; tant qu'elle est affichée, le jeu ne reçoit plus ces touches |
 | F | Vignette d'une lineup : passer de la position et du résultat à la visée, et inversement ; tant qu'elle est affichée, le jeu ne reçoit plus cette touche |
 | F7 | Capturer la position (mode création) |
 | F8 | Capturer la visée (mode création) |
@@ -23,9 +23,11 @@ Valorant doit être en **plein écran fenêtré**.
 | F10 | Passer à la lineup suivante (mode création) |
 | F6 | Supprimer le dernier screen (mode création) |
 | A / E / F | Sur la map : arrivées ou départs / attaque ou défense / favoris |
-| 1 à 5 | Sur la map : Utility, Damage, Post-plant, Info, Retake |
+| 1 à 9 | Sur la map : filtres de l'agent, dans l'ordre affiché |
 
-Tous ces raccourcis se changent dans les options (**⚙**).
+Tous ces raccourcis se changent dans les options (**⚙**), comme les couleurs du menu. Le bouton **FR / EN**, à côté, change la langue.
+
+Chaque agent a ses propres filtres : « Modifier les filtres », sous les filtres de la map, permet d'en créer, d'en renommer et d'en supprimer.
 
 En jeu, un clic sur une lineup l'affiche dans une vignette à droite et rend la souris au jeu. En mode création ou hors du jeu, elle s'ouvre en grand.
 
@@ -35,7 +37,9 @@ En mode création, les screens déjà pris s'affichent en bas à gauche du jeu. 
 
 En mode création (✎) : clic pour le départ, Maj + clic pour chaque rebond, clic pour l'arrivée.
 
-L'application est livrée sans lineups. Les tiennes restent sur ton PC, dans `%APPDATA%\lineup-overlay` ; « Exporter », dans les options, en fait une sauvegarde à partager.
+L'application est livrée sans lineups. Les tiennes restent sur ton PC, dans `%APPDATA%\lineup-overlay` ; « Exporter », dans les options, en fait un fichier à partager.
+
+La liste des lineups est sauvegardée automatiquement dans ce dossier (10 dernières versions). Pour sauvegarder aussi les images, choisis un dossier dans les options, si possible sur un autre disque : « Restaurer » y reprend la liste et les images, même sur un nouveau PC.
 
 ## Développement
 

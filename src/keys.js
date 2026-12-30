@@ -1,5 +1,6 @@
 // Raccourcis modifiables, partagés entre l'interface et main.js.
 // global : actif pendant le jeu, donc réservé dans tout Windows ; les autres n'agissent que sur la map de l'overlay.
+const say = typeof module !== 'undefined' ? require('./i18n').tr : tr;
 const SHORTCUTS = [
   { id: 'overlay', key: 'Alt+D', group: 'En jeu', label: 'Ouvrir ou masquer la map', global: true },
   { id: 'panel', key: 'Alt+S', group: 'En jeu', label: 'Afficher ou masquer la vignette', global: true },
@@ -17,13 +18,12 @@ const SHORTCUTS = [
   { id: 'view', key: 'A', group: 'Filtres (sur la map)', label: 'Arrivées ↔ Départs' },
   { id: 'side', key: 'E', group: 'Filtres (sur la map)', label: 'Attaque ↔ Défense' },
   { id: 'fav', key: 'F', group: 'Filtres (sur la map)', label: 'Favoris' },
-  // Une par intention de GOALS (app.js)
-  { id: 'goal:Anti-trap', key: '1', group: 'Filtres (sur la map)', label: 'Utility' },
-  { id: 'goal:Anti-rush', key: '2', group: 'Filtres (sur la map)', label: 'Damage' },
-  { id: 'goal:Post-plant', key: '3', group: 'Filtres (sur la map)', label: 'Post-plant' },
-  { id: 'goal:Info', key: '4', group: 'Filtres (sur la map)', label: 'Info' },
-  { id: 'goal:Retake', key: '5', group: 'Filtres (sur la map)', label: 'Retake' }
+  // Filtres de l'agent affiché, dans l'ordre où ils apparaissent
+  ...Array.from({ length: 9 }, (_, i) => ({ id: `goal:${i + 1}`, key: String(i + 1), group: 'Filtres (sur la map)', label: 'Filtre {n}', n: i + 1 }))
 ];
+// Jusqu'à la 1.3.1, ces touches étaient enregistrées par nom de filtre
+const OLD_GOALS = ['Anti-trap', 'Anti-rush', 'Post-plant', 'Info', 'Retake'];
+const shortcutLabel = s => say(s.label, s);
 const MODS = ['', 'Alt', 'Ctrl', 'Ctrl+Alt', 'Alt+Shift'];
 const NAMED = { Space: 'Espace', Tab: 'Tab', Up: '↑', Down: '↓', Left: '←', Right: '→', Insert: 'Inser', Delete: 'Suppr', Home: 'Début', End: 'Fin', PageUp: 'Page ↑', PageDown: 'Page ↓' };
 const VALID = new RegExp(`^(Ctrl\\+)?(Alt\\+)?(Shift\\+)?([A-Z]|\\d|num\\d|F([1-9]|1\\d|2[0-4])|${Object.keys(NAMED).join('|')})$`);
@@ -38,19 +38,19 @@ function keyOf(e) {
   const full = (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + k;
   return VALID.test(full) ? full : '';
 }
-const keyLabel = key => key ? key.split('+').map(k => k === 'Shift' ? 'Maj' : NAMED[k] || k.replace('num', 'Num ')).join(' + ') : 'Aucun';
+const keyLabel = key => key ? key.split('+').map(k => k === 'Shift' ? say('Maj') : NAMED[k] ? say(NAMED[k]) : k.replace('num', 'Num ')).join(' + ') : say('Aucun');
 
 // Raison de refuser un raccourci, ou '' s'il convient. Un raccourci vide désactive l'action
 function keyProblem(id, key, keys) {
   const s = SHORTCUTS.find(s => s.id === id);
-  if (!s || typeof key !== 'string') return 'Raccourci inconnu.';
-  if (id === 'mod') return MODS.includes(key) ? '' : 'Cette touche n’est pas utilisable.';
+  if (!s || typeof key !== 'string') return say('Raccourci inconnu.');
+  if (id === 'mod') return MODS.includes(key) ? '' : say('Cette touche n’est pas utilisable.');
   if (id === 'map' && key === 'Alt') return '';
-  if (!key) return id === 'overlay' ? 'Ce raccourci est indispensable pour ouvrir la map.' : '';
-  if (!VALID.test(key)) return 'Cette touche n’est pas utilisable.';
-  if (s.global && id !== 'page' && !/Ctrl|Alt/.test(key) && !DIRECT.test(key.replace('Shift+', ''))) return `« ${keyLabel(key)} » serait bloquée en jeu : ajoute Alt ou Ctrl, ou choisis une touche F1 à F24.`;
+  if (!key) return id === 'overlay' ? say('Ce raccourci est indispensable pour ouvrir la map.') : '';
+  if (!VALID.test(key)) return say('Cette touche n’est pas utilisable.');
+  if (s.global && id !== 'page' && !/Ctrl|Alt/.test(key) && !DIRECT.test(key.replace('Shift+', ''))) return say('« {key} » serait bloquée en jeu : ajoute Alt ou Ctrl, ou choisis une touche F1 à F24.', { key: keyLabel(key) });
   const other = SHORTCUTS.find(o => o.id !== id && keys[o.id] === key && !(id === 'page' && !o.global) && !(o.id === 'page' && !s.global));
-  return other ? `« ${keyLabel(key)} » sert déjà à : ${other.label}.` : '';
+  return other ? say('« {key} » sert déjà à : {what}.', { key: keyLabel(key), what: shortcutLabel(other) }) : '';
 }
 // Touche d'un filtre en jeu : avec Alt comme touche ajoutée, « A » devient « Alt+A »
 function gameKey(id, keys) {
@@ -68,16 +68,16 @@ const FILTERS = SHORTCUTS.filter(s => !s.global && s.id !== 'mod').map(s => s.id
 function gameProblem(id, keys) {
   for (const f of FILTERS) for (const g of SHORTCUTS) {
     if (!g.global || g.id === 'page' || !keys[f] || keys[g.id] !== gameKey(f, keys) || ![f, g.id, 'mod'].includes(id)) continue;
-    const label = i => SHORTCUTS.find(s => s.id === i).label;
-    return `En jeu, « ${keyLabel(keys[g.id])} » servirait à la fois à : ${g.label} et ${label(f)}.`;
+    return say('En jeu, « {key} » servirait à la fois à : {a} et {b}.', { key: keyLabel(keys[g.id]), a: shortcutLabel(g), b: shortcutLabel(SHORTCUTS.find(s => s.id === f)) });
   }
   return '';
 }
 // Raccourcis enregistrés, complétés par ceux d'origine ; une valeur invalide ou en double est ignorée
 function mergeKeys(saved) {
-  const keys = {}, own = saved && typeof saved === 'object' ? saved : {};
+  const keys = {}, own = saved && typeof saved === 'object' ? { ...saved } : {};
+  OLD_GOALS.forEach((name, i) => { if (`goal:${name}` in own) own[`goal:${i + 1}`] ??= own[`goal:${name}`]; });
   for (const s of SHORTCUTS) if (s.id in own && !keyProblem(s.id, own[s.id], keys)) keys[s.id] = own[s.id];
   for (const s of SHORTCUTS) if (!(s.id in keys)) keys[s.id] = keyProblem(s.id, s.key, keys) ? '' : s.key;
   return keys;
 }
-if (typeof module !== 'undefined') module.exports = { SHORTCUTS, FILTERS, MODS, gameKey, gameKeys, withMoves, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys };
+if (typeof module !== 'undefined') module.exports = { shortcutLabel, SHORTCUTS, FILTERS, MODS, gameKey, gameKeys, withMoves, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys };

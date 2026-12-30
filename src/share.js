@@ -82,4 +82,4 @@ async function importFrom(file, mediaDir, known) {
   } catch (e) { undo(); throw e; }
   return { added, skipped: lineups.length - fresh.length, undo };
 }
-module.exports = { exportTo, importFrom };
+module.exports = { exportTo, importFrom, mapMedia, isLineup };

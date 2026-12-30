@@ -30,14 +30,18 @@ test('des réglages abîmés ou en double ne bloquent pas l’application', () =
 });
 test('en jeu, les filtres prennent une touche en plus, sans gêner les autres raccourcis', () => {
   const plain = mergeKeys(), keys = { ...plain, mod: 'Alt' };
-  assert.deepEqual(gameKeys('goal:Info', plain), ['4', 'Shift+4', 'Ctrl+4']); assert.deepEqual(gameKeys('goal:Info', keys), ['Alt+4']);
+  assert.deepEqual(gameKeys('goal:4', plain), ['4', 'Shift+4', 'Ctrl+4']); assert.deepEqual(gameKeys('goal:4', keys), ['Alt+4']);
   assert.deepEqual(gameKeys('view', { ...plain, view: 'Alt+A' }), ['Alt+A']); assert.deepEqual(gameKeys('view', { ...plain, view: '' }), []);
   for (const s of SHORTCUTS) assert.equal(gameProblem(s.id, plain), '');
-  assert.equal(gameKey('view', keys), 'Alt+A'); assert.equal(gameKey('goal:Info', { ...keys, mod: 'Ctrl+Alt' }), 'Ctrl+Alt+4');
+  assert.equal(gameKey('view', keys), 'Alt+A'); assert.equal(gameKey('goal:4', { ...keys, mod: 'Ctrl+Alt' }), 'Ctrl+Alt+4');
   assert.equal(gameKey('view', { ...keys, view: 'Ctrl+A' }), 'Ctrl+Alt+A'); assert.equal(gameKey('view', { ...keys, view: '' }), '');
   for (const s of SHORTCUTS) assert.equal(gameProblem(s.id, keys), '');
-  assert.match(gameProblem('view', { ...keys, view: 'D' }), /à la fois/); assert.match(gameProblem('map', { ...keys, map: 'Alt+4' }), /Info/);
+  assert.match(gameProblem('view', { ...keys, view: 'D' }), /à la fois/); assert.match(gameProblem('map', { ...keys, map: 'Alt+4' }), /Filtre 4/);
   assert.match(gameProblem('mod', { ...keys, panel: 'Ctrl+A', mod: 'Ctrl' }), /à la fois/); assert.equal(gameProblem('fav', { ...keys, view: 'D' }), '');
   assert.equal(mergeKeys({ mod: 'Ctrl' }).mod, 'Ctrl'); assert.equal(mergeKeys({ mod: 'X' }).mod, ''); assert.ok(keyProblem('mod', 'X', keys)); assert.equal(keyProblem('mod', '', keys), '');
   assert.equal(plain.map, 'Alt'); assert.equal(mergeKeys({ map: 'Alt+C' }).map, 'Alt+C'); assert.ok(keyProblem('panel', 'Alt', keys)); // Alt seul : pour la vignette de la map uniquement
+});
+test('les touches de filtres enregistrées par nom avant la 1.4 sont reprises', () => {
+  const keys = mergeKeys({ 'goal:Info': 'I', 'goal:Anti-trap': '' });
+  assert.deepEqual([keys['goal:4'], keys['goal:1'], keys['goal:2']], ['I', '', '2']);
 });

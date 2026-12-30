@@ -8,11 +8,11 @@ api.onQueue((q, keys) => {
     if (!n) return [];
     const s = document.createElement('span');
     if (keys[kind]) s.append(add('kbd', keyLabel(keys[kind])));
-    s.append(label);
+    s.append(tr(label));
     if (n > 1) s.append(add('b', `×${n}`));
     return [s];
   });
   const ready = q.length - (current ? 1 : 0);
-  if (ready) items.push(add('small', `${current ? '+ ' : ''}${ready} lineup${ready > 1 ? 's' : ''} en attente`));
+  if (ready) items.push(add('small', `${current ? '+ ' : ''}${tr('{n} lineup{s} en attente', { n: ready, s: ready > 1 ? 's' : '' })}`));
   document.querySelector('#queue').replaceChildren(...items);
 });

@@ -72,7 +72,7 @@ function syncPanel() {
   float(panel, panelOn && !creation, panelBounds);
   float(mapWin, mapOn && mapReady && !creation, mapBounds);
 }
-ipcMain.on('mapView', (_, v) => mapWin.webContents.send('mapView', v));
+ipcMain.on('mapView', (_, v) => { goalCount = v.goals.length; mapWin.webContents.send('mapView', v); });
 ipcMain.on('mapReady', () => { mapReady = true; syncPanel(); });
 // Screens en attente, en bas à gauche pendant le mode création
 let tray, pending = false;
@@ -119,8 +119,15 @@ const actions = {
 // Raccourcis réservés dans Windows seulement quand ils servent
 const { mergeKeys, keyProblem, gameProblem, gameKeys, withMoves, FILTERS, SHORTCUTS } = require('./keys');
 const settingsFile = () => path.join(dir(), 'settings.json');
-function readKeys() { try { return mergeKeys(JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).keys); } catch { return mergeKeys(); } }
-let keys = readKeys();
+function readSettings() { try { const s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
+let settings = readSettings(); // { keys, lang, colors, goals, backupDir }, tous facultatifs
+function writeSettings(change) {
+  settings = { ...settings, ...change };
+  fs.writeFileSync(settingsFile() + '.tmp', JSON.stringify(settings, null, 1));
+  fs.renameSync(settingsFile() + '.tmp', settingsFile());
+}
+let keys = mergeKeys(settings.keys);
+let goalCount = 9; // filtres affichés pour l'agent : seules leurs touches sont prises au jeu
 const bound = new Map(); // touche → action réservée
 function syncKeys() {
   const game = inGame(), ids = recording ? [] : [
@@ -131,7 +138,7 @@ function syncKeys() {
     ...(game && creation ? ['pos', 'aim', 'result', 'next', 'undo'] : [])
   ].filter(id => id && keys[id]);
   // Les touches des vignettes d'abord : en cas de touche commune, le raccourci principal l'emporte
-  const filters = !recording && game && mapOn && !creation ? FILTERS : [];
+  const filters = !recording && game && mapOn && !creation ? FILTERS.filter(id => !id.startsWith('goal:') || +id.slice(5) <= goalCount) : [];
   const pages = ids.includes('page') ? withMoves(keys.page) : [];
   const wanted = new Map([...pages.map(k => [k, 'page']), ...filters.flatMap(id => gameKeys(id, keys).map(k => [k, id])), ...ids.map(id => [keys[id], id])]);
   for (const [k, id] of bound) if (wanted.get(k) !== id) { globalShortcut.unregister(k); bound.delete(k); }
@@ -159,17 +166,31 @@ function saveKeys(k) {
   keys = k;
   // Seuls les changements sont enregistrés
   const own = Object.fromEntries(SHORTCUTS.filter(s => k[s.id] !== s.key).map(s => [s.id, k[s.id]]));
-  fs.writeFileSync(settingsFile(), JSON.stringify({ keys: own }, null, 1));
+  writeSettings({ keys: own });
   sendQueue();
   return keys;
 }
 ipcMain.handle('keys', () => keys);
+ipcMain.handle('settings', () => ({ lang, colors: settings.colors, goals: settings.goals }));
+ipcMain.handle('setSettings', (_, { lang: to, colors, goals }) => {
+  if (colors) writeSettings({ colors });
+  if (goals) writeSettings({ goals });
+  if (['fr', 'en'].includes(to) && to !== lang) { writeSettings({ lang: to }); setLang(lang = to); setImmediate(loadPages); }
+});
+// Langue : celle choisie dans les options, sinon le français pour qui a déjà des lineups, sinon celle de Windows
+const { tr, setLang } = require('./i18n');
+let lang = 'fr';
+function firstLang() { return ['fr', 'en'].includes(settings.lang) ? settings.lang : fs.existsSync(db()) || /^fr/i.test(app.getLocale()) ? 'fr' : 'en'; }
+function loadPages() {
+  panelOn = panelHas = mapOn = mapReady = false;
+  for (const [w, file] of [[win, 'index.html'], [panel, 'panel.html'], [mapWin, 'map.html'], [tray, 'queue.html']]) w.loadFile(path.join(__dirname, file), { query: { lang } });
+}
 ipcMain.handle('resetKeys', () => saveKeys(mergeKeys()));
 ipcMain.on('recording', (_, on) => { recording = on; syncKeys(); });
 ipcMain.handle('setKey', (_, id, key) => {
   let error = keyProblem(id, key, keys) || gameProblem(id, { ...keys, [id]: key });
   if (!error && key && key !== 'Alt' && SHORTCUTS.find(s => s.id === id).global && !globalShortcut.isRegistered(key)) {
-    if (globalShortcut.register(key, () => {})) globalShortcut.unregister(key); else error = 'Ce raccourci est déjà pris par une autre application.';
+    if (globalShortcut.register(key, () => {})) globalShortcut.unregister(key); else error = tr('Ce raccourci est déjà pris par une autre application.');
   }
   return { keys: error ? keys : saveKeys({ ...keys, [id]: key }), error };
 });
@@ -188,26 +209,27 @@ if (!app.requestSingleInstanceLock()) app.exit();
 app.on('second-instance', () => show());
 
 app.whenReady().then(() => {
+  setLang(lang = firstLang());
+  runBackup();
   win = new BrowserWindow({ width: 1400, height: 860, frame: false, backgroundColor: '#15121d',
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-  win.loadFile(path.join(__dirname, 'index.html'));
   win.webContents.on('did-start-loading', () => recording = false);
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });
   grabber.loadFile(path.join(__dirname, 'capture.html'));
   // Vignettes par-dessus le jeu : sans focus et traversées par la souris
-  const floating = (file, bounds) => {
+  const floating = bounds => {
     const w = new BrowserWindow({ ...bounds(), show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
     w.setIgnoreMouseEvents(true);
-    w.loadFile(path.join(__dirname, file));
     return w;
   };
-  panel = floating('panel.html', panelBounds);
-  mapWin = floating('map.html', mapBounds);
-  tray = floating('queue.html', trayBounds);
+  panel = floating(panelBounds);
+  mapWin = floating(mapBounds);
+  tray = floating(trayBounds);
   tray.setContentProtection(true); // absente des captures d'écran, sinon elle serait sur les screens suivants
   tray.webContents.on('did-finish-load', sendQueue);
+  loadPages();
   win.on('closed', () => { clearInterval(watcher); clearInterval(altWatcher); app.quit(); });
   // Différé : ces événements arrivent pendant un appel à user32, en relancer un aussitôt fait planter l'application
   const later = fn => setTimeout(() => { if (!win.isDestroyed()) fn(); }, 0);
@@ -291,7 +313,50 @@ const readDb = () => fs.existsSync(db()) ? JSON.parse(fs.readFileSync(db(), 'utf
 function writeDb(data) {
   fs.writeFileSync(db() + '.tmp', JSON.stringify(data, null, 1));
   fs.renameSync(db() + '.tmp', db());
+  clearTimeout(backupTimer); backupTimer = setTimeout(runBackup, 20000);
 }
+// Sauvegarde automatique (backup.js) : la liste dans le dossier de l'application, la liste et les images dans le dossier choisi
+const backup = require('./backup');
+const HERE = () => path.join(dir(), 'sauvegardes'), FOLDER = 'Sauvegarde Lineup Overlay';
+let backupTimer, backupError = '', backupJob = Promise.resolve(), backupNames = {}; // backupNames : version de la session, par dossier
+const backupDest = () => !settings.backupDir ? '' : path.basename(settings.backupDir) === FOLDER ? settings.backupDir : path.join(settings.backupDir, FOLDER);
+let launched = false;
+function runBackup() {
+  return backupJob = backupJob.then(async () => {
+    backupError = '';
+    for (const [dest, media] of [[HERE(), false], [backupDest(), true]]) if (dest) try {
+      if (media && !fs.existsSync(settings.backupDir)) throw new Error('dossier introuvable');
+      backupNames[dest] = await backup.saveTo(dest, db(), { name: backupNames[dest], media });
+    } catch (e) { backupError = e.message; console.error('Sauvegarde :', e.message); }
+    // L'état au lancement garde sa propre version : les changements de la session vont dans une autre
+    if (!launched) { launched = true; backupNames = {}; }
+  });
+}
+function backupInfo() {
+  const list = [['pc', HERE()], ['dir', backupDest()]].flatMap(([place, dest]) => dest ? backup.describe(dest).map(v => ({ ...v, place })) : []);
+  return { dir: backupDest(), error: backupError, list: list.sort((a, b) => b.at - a.at) };
+}
+ipcMain.handle('backup', () => backupInfo());
+ipcMain.handle('backupDir', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled) return backupInfo();
+  if (!path.relative(dir(), r.filePaths[0]).startsWith('..') && !path.isAbsolute(path.relative(dir(), r.filePaths[0]))) throw new Error('choisis un dossier en dehors de celui de l’application');
+  writeSettings({ backupDir: r.filePaths[0] });
+  await runBackup();
+  return backupInfo();
+});
+ipcMain.handle('backupStop', () => { writeSettings({ backupDir: '' }); backupError = ''; return backupInfo(); });
+ipcMain.handle('restore', async (_, place, name) => {
+  const dest = place === 'dir' ? backupDest() : HERE();
+  const wanted = backup.open(dest, name); // lue avant la sauvegarde ci-dessous, qui peut retirer la plus ancienne
+  // L'état actuel reste récupérable, même si la liste est illisible
+  let current; try { current = readDb(); } catch { fs.copyFileSync(db(), path.join(dir(), 'lineups.illisible.json')); }
+  backupNames = {}; await runBackup();
+  if (current) await backup.saveTo(HERE(), db());
+  const { list, missing } = await backup.bringMedia(backupDest() || dest, wanted, path.join(dir(), 'media'));
+  backupNames = {}; writeDb(list);
+  return { all: list, missing };
+})
 ipcMain.handle('save', (_, data) => writeDb(data));
 ipcMain.handle('pick', async (_, type) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [

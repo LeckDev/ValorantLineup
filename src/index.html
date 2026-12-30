@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="style.css">
 <header>
  <span class="brand"><i></i>Lineups</span><button id="back" title="Retour (Échap)" hidden>← Retour</button><span class="sp"></span>
- <button id="update" hidden>Mettre à jour</button><button id="opts" title="Options" aria-label="Options">⚙</button>
+ <button id="update" hidden>Mettre à jour</button><button id="lang"></button><button id="opts" title="Options" aria-label="Options">⚙</button>
  <button id="hide" onclick="api.hide()">—</button><button onclick="api.quit()" title="Quitter">✕</button>
 </header>
 <main id="home"><svg id="map" viewBox="0 0 1024 1024"></svg>
@@ -12,7 +12,7 @@
  <div class="head"><div class="card" id="mapCard"><button data-pick-list="map" title="Changer de map">⇄</button></div><div id="sub"></div>
   <div class="row seg"><button data-side="attaque">Attaque</button><button data-side="défense">Défense</button></div></div>
  <div class="tools"><div class="row seg"><button data-view="end">Arrivées</button><button data-view="start">Départs</button></div>
-  <div id="goalBar" class="tools" style="position:static;width:auto"></div><button id="sort" hidden></button></div>
+  <div id="goalBar" class="tools" style="position:static;width:auto"></div><button id="sort" hidden></button><button id="goalEdit"></button></div>
  <div class="foot"><span id="hint"></span><button id="caps" hidden></button></div>
  <select id="mapSel" hidden></select><select id="agSel" hidden></select>
  <div id="picker" class="glass" hidden><header><b id="pTitle"></b><button id="pClose">✕</button></header><div id="grid"></div></div>
@@ -40,9 +40,22 @@
 </div>
 <div class="row"><button value="ok">Enregistrer (Ctrl+Entrée)</button><button value="no" formnovalidate>Annuler</button></div>
 </form></dialog>
-<dialog id="options"><div class="row"><b>Options</b><button type="button" id="optClose">✕</button></div>
+<dialog id="filters" class="box"><div class="row"><b id="fTitle"></b><button type="button" id="fClose" class="x">✕</button></div>
+ <small>Un filtre range les lineups d’une compétence. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.</small>
+ <p id="fError" class="err"></p><div id="fList"></div></dialog>
+<dialog id="options" class="box"><div class="row"><b>Options</b><button type="button" id="optClose" class="x">✕</button></div>
+ <div class="row seg"><button type="button" data-opt="general">Général</button><button type="button" data-opt="keys">Raccourcis</button><button type="button" data-opt="backup">Sauvegarde</button></div>
+ <div data-pane="general" class="pane">
+  <h4>Couleurs du menu</h4><div id="presets"></div>
+  <div class="row pick"><label>Principale <input type="color" data-color="ac"></label><label>Secondaire <input type="color" data-color="ac2"></label><label>Fond <input type="color" data-color="bg"></label></div>
+  <small>Le fond est assombri si besoin, pour que le texte reste lisible.</small><button type="button" id="colorReset">Couleurs d’origine</button></div>
+ <div data-pane="keys" class="pane">
  <div id="keyList"></div><p id="keyError"></p>
  <small>Clique sur un raccourci puis tape le nouveau. Échap : annuler. Retour arrière : désactiver.</small>
- <button type="button" id="keyReset">Rétablir les raccourcis d’origine</button>
- <h4>Sauvegarde</h4><div class="row"><button type="button" id="imp">Importer</button><button type="button" id="exp">Exporter</button></div></dialog>
-<script src="keys.js"></script><script src="mark.js"></script><script src="callouts.js"></script><script src="app.js"></script><script src="options.js"></script></html>
+ <button type="button" id="keyReset">Rétablir les raccourcis d’origine</button></div>
+ <div data-pane="backup" class="pane"><h4>Sauvegarde automatique</h4>
+  <small>La liste de tes lineups est copiée sur ce PC à chaque lancement et après chaque changement.</small><p id="bDir"></p><p id="bError" class="err"></p>
+  <div class="row"><button type="button" id="bChoose">Choisir un dossier</button><button type="button" id="bStop">Ne plus utiliser ce dossier</button></div>
+  <h4>Restaurer</h4><div class="row"><select id="bList" aria-label="Restaurer"></select><button type="button" id="bRestore">Restaurer</button></div>
+  <h4>Partage</h4><div class="row"><button type="button" id="imp">Importer</button><button type="button" id="exp">Exporter</button></div></div></dialog>
+<script src="i18n.js"></script><script src="theme.js"></script><script src="keys.js"></script><script src="mark.js"></script><script src="callouts.js"></script><script src="app.js"></script><script src="filters.js"></script><script src="options.js"></script></html>

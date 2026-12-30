@@ -12,10 +12,11 @@ const pic = svg(`<path d='M200 200H500V100H700V300H850V800H600V950H400V750H150V4
 const dot = svg(`<circle cx='512' cy='512' r='400' fill='white'/>`);
 const ab = (slot, displayName) => ({ slot, displayName, displayIcon: dot });
 const maps = [{ uuid: 'm', displayName: 'Bind', displayIcon: pic, listViewIcon: pic, splash: pic, tacticalDescription: 'x', callouts: [], xMultiplier: 1, yMultiplier: 1, xScalarToAdd: 0, yScalarToAdd: 0 }];
+const SOVA = '320b2a48-4d9b-a075-30f1-1f93a9b638fa';
 const agents = [
   { uuid: 'b', displayName: 'Brimstone', displayIcon: dot, abilities: [ab('Ability1', 'Incendiaire')] },
-  { uuid: 'a', displayName: 'Sova', displayIcon: dot, abilities: [ab('Ability1', 'Électroflèche'), ab('Ability2', 'Flèche de reconnaissance')] }];
-const lineup = (id, slot, start, end, more) => ({ id, map: 'm', agent: 'a', side: 'attaque', ab: slot, start, end, images: [], desc: 'lineup ' + id, ...more });
+  { uuid: SOVA, displayName: 'Sova', displayIcon: dot, abilities: [ab('Ability1', 'Électroflèche'), ab('Ability2', 'Flèche de reconnaissance')] }];
+const lineup = (id, slot, start, end, more) => ({ id, map: 'm', agent: SOVA, side: 'attaque', ab: slot, start, end, images: [], desc: 'lineup ' + id, ...more });
 const lineups = [
   lineup(1, 'Ability2', [300, 700], [650, 300], { via: [[500, 600]] }), lineup(2, 'Ability2', [450, 850], [650, 300]),
   lineup(3, 'Ability2', [780, 700], [650, 300]), lineup(4, 'Ability1', [303, 704], [420, 400], { shots: 2 }),
@@ -30,13 +31,14 @@ beforeEach(async () => {
   errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('https://**', r => r.abort());
-  await page.addInitScript(({ maps, agents, lineups }) => {
+  await page.addInitScript(({ maps, agents, lineups, SOVA }) => {
     window.api = { panel: async l => { window.sent = l; return !!window.inGame; }, keys: async () => mergeKeys(), recording: on => { window.rec = on; },
-      setKey: async (id, key) => { const error = keyProblem(id, key, keys) || gameProblem(id, { ...keys, [id]: key }); return { keys: error ? keys : { ...keys, [id]: key }, error }; }, resetKeys: async () => mergeKeys(), load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
+      setKey: async (id, key) => { const error = keyProblem(id, key, keys) || gameProblem(id, { ...keys, [id]: key }); return { keys: error ? keys : { ...keys, [id]: key }, error }; }, resetKeys: async () => mergeKeys(), settings: async () => JSON.parse(localStorage.getItem('settings') || '{}'),
+      setSettings: async s => { window.settings = { ...window.settings, ...s }; localStorage.setItem('settings', JSON.stringify(window.settings)); }, backup: async () => ({ dir: '', error: '', list: [] }), load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
       onCaptures() {}, setCreation() {}, onMap: f => { window.askMap = f; }, mapView: v => { window.view = v; }, onHide: f => { window.hideOverlay = f; }, onUpdate: f => { window.updateReady = f; }, installUpdate: () => { window.installed = true; } };
     window.fetch = async u => ({ json: async () => ({ data: u.includes('maps') ? maps : agents }) });
-    if (!localStorage.getItem('prefs')) localStorage.setItem('prefs', JSON.stringify({ map: 'm', agent: { m: 'a' }, abs: {} }));
-  }, { maps, agents, lineups });
+    if (!localStorage.getItem('prefs')) localStorage.setItem('prefs', JSON.stringify({ map: 'm', agent: { m: SOVA }, abs: {} }));
+  }, { maps, agents, lineups, SOVA });
   await page.goto(page0);
   await page.waitForSelector('#map .mk');
 });
@@ -110,7 +112,7 @@ test('le bouton de mise à jour apparaît quand une version est prête', async (
   assert.ok(await page.evaluate(() => installed)); assert.deepEqual(errors, []);
 });
 test('exporter et importer affichent leur résultat ou leur erreur', async () => {
-  await page.click('#opts');
+  await page.click('#opts'); await page.click('[data-opt=backup]');
   const says = async (sel, fn) => { await page.evaluate(fn); const d = page.waitForEvent('dialog'); page.click(sel); const m = await d; const t = m.message(); await m.accept(); await page.waitForFunction(() => !document.querySelector('#exp').disabled); return t; };
   assert.equal(await says('#exp', () => { api.exportAll = async d => ({ count: d.length, size: 5e6, missing: 0 }); }), 'Export terminé : 6 lineups (5 Mo).');
   assert.equal(await says('#exp', () => { api.exportAll = async () => { throw new Error("Error invoking remote method 'export': Error: disque plein"); }; }), 'Export impossible : disque plein');
@@ -164,7 +166,7 @@ test('la vignette de la map suit les filtres, que l’overlay garde ensuite', as
   let v = await ask(); assert.ok(await visible('#home')); // une lineup restée ouverte laisse place à la map
   assert.equal(v.name, 'Bind'); assert.deepEqual(v.modes.map(m => m.key + ' ' + m.label), ['A Arrivées', 'E Attaque', 'F Favoris']); assert.match(v.help, /^Alt \+ D : choisir/);
   const all = marks(v); await page.evaluate(() => { data.forEach(l => { if (l.id < 3) l.goal = 'Info'; }); });
-  await ask(); v = await ask('goal:Info'); assert.ok(marks(v) < all); assert.ok(v.goals.find(g => g.label === 'Info 2').on);
+  await ask(); v = await ask('goal:4'); assert.ok(marks(v) < all); assert.ok(v.goals.find(g => g.label === 'Info 2').on);
   v = await ask('view'); assert.equal(v.modes[0].label, 'Départs'); assert.equal(marks(v), 2);
   assert.ok(await page.evaluate(() => document.querySelector('[data-goal=Info]').classList.contains('on') && document.querySelector('[data-view=start]').classList.contains('on')));
   v = await ask('side'); assert.ok(v.empty);
@@ -175,7 +177,7 @@ test('la vignette de la map suit les filtres, que l’overlay garde ensuite', as
 });
 test('dans les options, Alt seul est accepté pour la vignette de la map seulement', async () => {
   const label = id => page.innerText(`button[data-key=${id}]`), wait = v => page.waitForFunction(v => keys.map === v && !recording, v);
-  await page.click('#opts'); assert.equal(await label('map'), 'Alt');
+  await page.click('#opts'); await page.click('[data-opt=keys]'); assert.equal(await label('map'), 'Alt');
   await page.click('button[data-key=map]'); await page.keyboard.press('Alt+C'); await wait('Alt+C'); assert.equal(await label('map'), 'Alt + C');
   await page.click('button[data-key=map]'); await page.keyboard.press('Alt'); await wait('Alt'); assert.equal(await label('map'), 'Alt');
   await page.click('button[data-key=panel]'); await page.keyboard.press('Alt'); assert.equal(await label('panel'), 'Appuie…'); await page.keyboard.press('Escape');
@@ -229,7 +231,7 @@ test('les raccourcis de la map changent vue, côté, favoris et intention', asyn
 });
 test('les options changent un raccourci, refusent les conflits et se réinitialisent', async () => {
   const key = id => page.innerText(`[data-key="${id}"]`);
-  await page.click('#opts'); await page.click('[data-key=view]'); assert.equal(await page.evaluate(() => rec), true);
+  await page.click('#opts'); await page.click('[data-opt=keys]'); await page.click('[data-key=view]'); assert.equal(await page.evaluate(() => rec), true);
   await page.keyboard.press('e'); await page.waitForFunction(() => document.querySelector('#keyError').textContent);
   assert.match(await page.innerText('#keyError'), /Attaque/);
   await page.keyboard.press('v'); await page.waitForFunction(() => !recording); assert.equal(await key('view'), 'V'); assert.equal(await page.evaluate(() => rec), false);
@@ -238,7 +240,7 @@ test('les options changent un raccourci, refusent les conflits et se réinitiali
   await page.click('[data-key=side]'); await page.keyboard.press('Escape'); assert.ok(await visible('#options')); assert.equal(await key('side'), 'E');
   await page.keyboard.press('Escape'); assert.ok(!await visible('#options'));
   await page.keyboard.press('v'); assert.equal(await page.evaluate(() => S.view), 'start');
-  await page.click('#opts'); await page.click('#keyReset'); await page.waitForFunction(() => keys.view === 'A'); assert.deepEqual(errors, []);
+  await page.click('#opts'); await page.click('[data-opt=keys]'); await page.click('#keyReset'); await page.waitForFunction(() => keys.view === 'A'); assert.deepEqual(errors, []);
 });
 test('le screen du résultat s’ajoute dans l’éditeur et s’affiche dans la lineup', async () => {
   await click(420, 400); await page.click('#edit'); await page.click('[data-dest=result]'); assert.match(await page.innerText('#editor'), /résultat/);
@@ -264,4 +266,82 @@ test('chaque map a des zones placées dans la map, avec deux spawns et sans nom 
     assert.equal(new Set(shown.map(v => v[0])).size, shown.length); assert.ok(shown.every(([n, x, y]) => n && x > 0 && x < 1024 && y > 0 && y < 1024));
     assert.deepEqual(zones.filter(([k]) => k.endsWith('/Spawn')).map(([, v]) => v[0]).sort(), ['CT Spawn', 'T Spawn']);
   }
+});
+test('un filtre se crée, se renomme et se supprime pour n’importe quel agent', async () => {
+  const labels = () => page.locator('#goalBar button span').allInnerTexts(), close = () => page.click('#fClose');
+  await page.evaluate(() => { data[0].goal = 'Info'; data[1].goal = 'Info'; render(); });
+  await page.click('#goalEdit'); await page.locator('#fList input').nth(3).fill('Scan'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.settings?.goals); await close();
+  assert.deepEqual(await labels(), ['Utility', 'Damage', 'Post-plant', 'Scan', 'Retake']);
+  await page.keyboard.press('Digit4'); assert.equal(await page.evaluate(() => list().length), 2); assert.equal(await page.evaluate(() => window.saved), undefined); // renommer ne touche pas aux lineups
+  // Supprimer un filtre utilisé demande confirmation et garde les lineups
+  await page.click('#goalEdit'); const del = page.locator('#fList [data-slot=Ability2] .frow button').first();
+  await del.click(); assert.match(await page.innerText('#fError'), /2 lineups/); assert.equal(await page.evaluate(() => window.saved), undefined);
+  await del.click(); await page.waitForFunction(() => window.saved && window.settings.goals && goalsFor('Ability2').length === 1); await close();
+  assert.equal(await page.evaluate(() => saved.length), 6); assert.ok(await page.evaluate(() => saved.every(l => !l.goal))); assert.equal(await page.evaluate(() => S.goal), null);
+  // Un agent sans filtre d'origine
+  await page.click('#agCard button'); await page.click('#grid button:has-text("Brimstone")'); assert.match(await page.innerText('#goalEdit'), /Brimstone/);
+  await page.click('#goalEdit'); await page.click('#fList section button'); await page.keyboard.type('Molly'); await page.keyboard.press('Enter'); await page.waitForFunction(() => goalsFor('Ability1').length);
+  await page.click('#fList section > button'); await page.keyboard.type('molly'); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('#fError').textContent);
+  await page.click('#fList section > button'); await page.keyboard.type('Flank'); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#filters').open);
+  await page.waitForTimeout(200); assert.ok((await labels()).includes('Molly'));
+  await page.reload(); await page.waitForSelector('#goalBar button'); assert.ok((await labels()).includes('Molly')); assert.deepEqual(errors, []);
+});
+test('un filtre inconnu venu d’un import reste utilisable', async () => {
+  await page.evaluate(() => { data[0].goal = 'Fake'; render(); });
+  assert.match((await page.locator('#goalBar').innerText()), /Fake/); await page.keyboard.press('Digit6'); assert.equal(await page.evaluate(() => list().length), 1);
+});
+test('l’interface est entièrement en anglais, sans changer ce qui est enregistré', async () => {
+  assert.equal(await page.innerText('#lang'), 'FR'); await page.click('#lang'); assert.equal(await page.evaluate(() => settings.lang), 'en');
+  await page.goto(page0 + '?lang=en'); await page.waitForSelector('#map .mk'); assert.equal(await page.innerText('#lang'), 'EN');
+  const french = /[éèêàùç]|\b(Départs|Options d|Masquer|Retour|Ajouter|Aucun|Filtre|Couleurs|Touche|Choisir|Lineup suivante|lancer)\b/;
+  const read = async sel => { const t = await page.evaluate(sel => { const e = document.querySelector(sel); return e.innerText + ' ' + [...e.querySelectorAll('[title],[placeholder]')].map(x => (x.title || '') + ' ' + (x.placeholder || '')).join(' '); }, sel); return t.replace(/Électroflèche|Flèche de reconnaissance|Français/g, ''); };
+  assert.doesNotMatch(await read('body'), french); assert.match(await read('body'), /Attack[^]*Targets/);
+  await page.click('#opts'); for (const id of ['general', 'keys', 'backup']) { await page.click(`[data-opt=${id}]`); await page.waitForTimeout(50); assert.doesNotMatch(await read('#options'), french, id); } await page.click('#optClose');
+  await page.click('#goalEdit'); assert.doesNotMatch(await read('#filters'), french); await page.click('#fClose');
+  await click(420, 400); assert.doesNotMatch(await read('#detail'), french); await page.click('#edit'); assert.doesNotMatch(await read('#dlg'), french); await page.keyboard.press('Escape'); await page.waitForFunction(() => !draft); await page.keyboard.press('Escape');
+  await page.click('#add'); await click(350, 500); await click(600, 600); await page.click('#abPick button >> nth=0'); await page.locator('#tech .tabs').nth(1).getByText('2', { exact: true }).click(); await page.click('#tech .moves button:has-text("Right click")'); await page.click('[value=ok]');
+  await page.waitForFunction(() => window.saved); const l = (await page.evaluate(() => saved)).at(-1);
+  assert.deepEqual([l.side, l.desc, l.techs[0].moves], ['attaque', 'Right click - 2 bounces', ['Clic droit']]); assert.deepEqual(errors, []);
+});
+test('une description écrite en français se modifie en anglais sans doublon', async () => {
+  await page.goto(page0 + '?lang=en'); await page.waitForSelector('#map .mk');
+  await page.evaluate(() => { Object.assign(data[3], { shots: 1, desc: '2 charges 1 rebond\nnote', techs: [{ charges: 2, bounces: 1, moves: [] }] }); });
+  await click(420, 400); await page.click('#edit'); await page.locator('#tech .tabs').first().getByText('3', { exact: true }).click();
+  assert.equal(await page.inputValue('#fDesc'), '3 charges 1 bounce\nnote');
+});
+test('les couleurs s’appliquent, sont gardées et reviennent à celles d’origine', async () => {
+  const css = v => page.evaluate(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim(), v), before = await css('--ac');
+  await page.click('#opts'); await page.fill('[data-color=ac]', '#ffee88'); await page.fill('[data-color=ac2]', '#ffee99'); await page.fill('[data-color=bg]', '#ffffff'); await page.locator('[data-color=bg]').dispatchEvent('change');
+  assert.equal(await css('--ac'), '#ffee88'); assert.equal(await css('--on'), '#10131c'); assert.ok(await page.evaluate(() => luminance(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()) <= .035));
+  await page.reload(); await page.waitForSelector('#map .mk'); assert.equal(await css('--ac'), '#ffee88');
+  await page.click('#opts'); await page.click('#colorReset'); assert.equal(await css('--ac'), before); assert.deepEqual(errors, []);
+});
+test('restaurer demande une confirmation puis remplace la liste', async () => {
+  await page.evaluate(() => { api.backup = async () => ({ dir: 'D:\\x', error: '', list: [{ place: 'pc', name: 'n', at: 0, count: 1 }] }); api.restore = async (...a) => { window.asked = a; return { all: [structuredClone(data[0])], missing: 0 }; }; });
+  await page.click('#opts'); await page.click('[data-opt=backup]'); await page.waitForSelector('#bRestore:enabled'); await page.click('#bRestore'); assert.equal(await page.evaluate(() => window.asked), undefined);
+  page.once('dialog', d => d.accept()); await page.click('#bRestore'); await page.waitForFunction(() => data.length === 1); assert.deepEqual(await page.evaluate(() => asked), ['pc', 'n']); assert.deepEqual(errors, []);
+});
+test('un clic à côté ferme le choix de map ou d’agent, sans rien déclencher sur la map', async () => {
+  const open = kind => page.click(`[data-pick-list=${kind}]`), title = () => page.innerText('#pTitle');
+  await page.click('#add'); await open('map'); await click(700, 600); assert.ok(!await visible('#picker')); assert.ok(await page.evaluate(() => !draft));
+  await click(700, 600); assert.ok(await page.evaluate(() => draft?.start)); await page.keyboard.press('Escape'); await page.click('#add');
+  await open('agent'); await page.click('#picker header b'); assert.ok(await visible('#picker'));
+  await open('agent'); assert.ok(!await visible('#picker'));
+  await open('agent'); await page.evaluate(() => document.querySelector('[data-pick-list=map]').click()); assert.match(await title(), /map/);
+  await page.keyboard.press('Escape'); assert.ok(!await visible('#picker')); assert.ok(await visible('#home'));
+  await open('agent'); await page.click('#grid button:has-text("Brimstone")'); assert.equal(await page.evaluate(() => agent().displayName), 'Brimstone'); assert.deepEqual(errors, []);
+});
+test('la map, ses cercles et ses lignes suivent le thème, aussi dans la vignette en jeu', async () => {
+  const tint = () => page.evaluate(() => getComputedStyle(document.querySelector('#map image[width="1024"]')).filter); assert.match(await tint(), /hue-rotate\(185deg\) saturate\(1\.3\)/);
+  const ring = () => page.evaluate(() => getComputedStyle(document.querySelector('#map .mk circle')).stroke);
+  assert.equal(await ring(), 'rgb(139, 147, 255)'); await page.click('[data-view=start]'); assert.equal(await ring(), 'rgb(255, 200, 87)');
+  await page.evaluate(() => applyColors({ ac: '#ff0000', ac2: '#00ff00' })); assert.equal(await ring(), 'rgb(0, 255, 0)');
+  await page.click('[data-view=end]'); assert.equal(await ring(), 'rgb(255, 0, 0)');
+  await hover(650, 300); const lines = await page.evaluate(() => [...document.querySelectorAll('#map polyline')].map(l => getComputedStyle(l).stroke));
+  assert.equal(new Set(lines).size, 3); assert.equal(lines[0], 'rgb(255, 0, 0)'); assert.ok(!lines.includes('rgb(255, 200, 87)')); await hover(100, 100);
+  const v = await page.evaluate(() => { askMap(); return view; });
+  await page.addInitScript(() => { window.api = { onMapView: f => { window.show = f; }, mapReady() {} }; });
+  await page.goto(page0.replace('index.html', 'map.html')); await page.evaluate(v => show(v), v); assert.equal(await ring(), 'rgb(255, 0, 0)'); assert.match(await tint(), /hue-rotate\(308deg\)/);
+  await page.evaluate(v => show({ ...v, vars: { ...v.vars, '--turn': '', '--tint': '' } }), v); assert.match(await tint(), /hue-rotate\(185deg\) saturate\(1\.3\)/); assert.deepEqual(errors, []);
 });

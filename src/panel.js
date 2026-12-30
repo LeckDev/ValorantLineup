@@ -58,7 +58,7 @@ async function draw({ images, desc, title, pos, result, pageKey }) {
   const foot = add(panel, 'footer');
   const extra = [...(n ? [] : text.shots[0]), text.rest].filter(Boolean).join('\n');
   if (extra) add(foot, 'div', { textContent: extra });
-  const other = name => places.some(Boolean) && pageKey ? ` · ${pageKey} : ${name}` : '';
+  const other = name => places.some(Boolean) && pageKey ? ` · ${pageKey} : ${tr(name)}` : '';
   add(foot, 'small', { textContent: title + other('position') });
   const pages = [panel];
   if (places.some(Boolean)) {
@@ -66,7 +66,7 @@ async function draw({ images, desc, title, pos, result, pageKey }) {
     places.forEach((pic, i) => {
       if (!pic) return;
       add(where, 'div', { className: 'full' }).append(pic);
-      add(where, 'p', { textContent: ['Position', 'Résultat'][i], className: 'long' });
+      add(where, 'p', { textContent: tr(['Position', 'Résultat'][i]), className: 'long' });
     });
     add(add(where, 'footer'), 'small', { textContent: title + other('visée') });
     panel.hidden = true; pages.unshift(where);

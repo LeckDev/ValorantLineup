@@ -3,7 +3,7 @@ let maps, agents, data, cur, tab, hover, pin, draft, shot = 0, dest = 'aim';
 let rot = 0;
 const toOneSide = l => {
   if (l.side !== 'défense') l.side = 'attaque';
-  if (l.tech) { l.desc = [techText(l.tech), l.desc].filter(Boolean).join('\n'); l.techs = [l.tech]; delete l.tech; }
+  if (l.tech) { l.desc = [techText(l.tech, 'fr'), l.desc].filter(Boolean).join('\n'); l.techs = [l.tech]; delete l.tech; }
 };
 const prefs = { agent: {}, abs: {} };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('prefs'))); } catch (e) {}
@@ -19,16 +19,37 @@ const S = { side: 'attaque', abs: new Set(), fav: false, goal: null, view: prefs
 const map = () => maps.find(m => m.uuid === $('#mapSel').value);
 const agent = () => agents.find(a => a.uuid === $('#agSel').value);
 const ability = slot => agent().abilities.find(a => a.slot === slot);
-// Intentions proposées selon l'agent et le sort ; rien ne s'affiche pour les autres
-const GOALS = { Sova: [[/électro/i, ['Anti-trap', 'Anti-rush', 'Post-plant']], [/reconnaissance/i, ['Info', 'Retake']]] };
+// Intentions (filtres) d'origine, par agent et par sort ; tant qu'un sort n'a pas été modifié dans la fenêtre des filtres
+const MOLLY = ['Anti-rush', 'Post-plant'], INFO = ['Info', 'Retake'];
+const GOALS = {
+  '320b2a48-4d9b-a075-30f1-1f93a9b638fa': { Ability1: ['Anti-trap', ...MOLLY], Ability2: INFO }, // Sova
+  '9f0d8ba9-4140-b941-57d3-a7ad57c6b417': { Ability1: MOLLY }, // Brimstone : Incendiary
+  '707eab51-4836-f488-046a-cda6bf494859': { Grenade: MOLLY, Ability1: ['Execute', 'Retake'] }, // Viper : Snake Bite, Poison Cloud
+  '1e58de9c-4950-5125-93e9-a0aee9f98746': { Grenade: MOLLY }, // Killjoy : Nanoswarm
+  '601dbbe7-43ce-be57-2a40-4abd24953621': { Grenade: MOLLY, Ability2: INFO }, // KAY/O : FRAG/ment, ZERO/point
+  'e370fa57-4757-3604-3648-499e1f642d3f': { Grenade: MOLLY }, // Gekko : Mosh Pit
+  'f94c3b30-42be-e959-889c-5aa313dba261': { Ability2: MOLLY }, // Raze : Paint Shells
+  'dade69b4-4f5a-8528-247b-219e5a1facd6': { Ability2: INFO } // Fade : Haunt
+};
+let goals = {}, colors = {}; // réglages : goals = { agent: { sort: [{ name, label }] } }, voir filters.js
 // Texte affiché quand il diffère de la valeur enregistrée dans les lineups
 const GOAL_LABELS = { 'Anti-trap': 'Utility', 'Anti-rush': 'Damage' };
-const goalLabel = name => GOAL_LABELS[name] || name;
-const goalsFor = slot => (GOALS[agent().displayName] || []).find(([re]) => re.test(ability(slot)?.displayName || ''))?.[1] || [];
+const asGoal = name => ({ name, label: GOAL_LABELS[name] || name });
+// Filtres d'un sort. Une intention présente dans les lineups mais inconnue ici (import) est ajoutée à la suite
+function goalSet(slot) {
+  const own = goals[agent().uuid]?.[slot] || (GOALS[agent().uuid]?.[slot] || []).map(asGoal);
+  const used = new Set(data.filter(l => l.agent === agent().uuid && l.ab === slot && l.goal).map(l => l.goal));
+  return [...own, ...[...used].filter(name => !own.some(g => g.name === name)).map(asGoal)];
+}
+const goalsFor = slot => goalSet(slot).map(g => g.name);
+const goalLabel = (slot, name) => goalSet(slot).find(g => g.name === name)?.label || name;
 const pool = () => data.filter(l => l.map === map().uuid && l.agent === agent().uuid && l.side === S.side);
 // Une intention remplace le filtre de compétences : elle désigne déjà le sort
 const list = () => pool().filter(l => (S.goal ? l.ab === S.goal.ab && l.goal === S.goal.name : !S.abs.size || S.abs.has(l.ab)) && (!S.fav || l.fav));
-const unsorted = () => pool().filter(l => goalsFor(l.ab).length && !goalsFor(l.ab).includes(l.goal));
+const unsorted = () => {
+  const known = Object.fromEntries(agent().abilities.map(a => [a.slot, goalsFor(a.slot)]));
+  return pool().filter(l => known[l.ab]?.length && !known[l.ab].includes(l.goal));
+};
 const el = (tag, attrs, parent) => {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -53,8 +74,11 @@ const icon = (p, [x, y], url, color, r = 22, off = 0) => {
   return g;
 };
 // Trajectoire : départ, rebonds placés à la main, arrivée
-const COLORS = ['#8b93ff', '#ffc857', '#ff6bd6', '#7ee08a', '#ff8a4c', '#b49bff'];
-const line = (p, l, color = COLORS[0]) => {
+// Cercles de la map, aux couleurs du thème : arrivées et départs (voir style.css et theme.js)
+const MARK = 'var(--mark)', FROM = 'var(--from)';
+// Trajectoires affichées ensemble : six couleurs distinctes, tirées du thème
+const COLORS = [0, 1, 2, 3, 4, 5].map(i => `var(--l${i})`);
+const line = (p, l, color = MARK) => {
   const via = l.via || [], pts = [l.start, ...via, ...(l.end ? [l.end] : [])];
   el('polyline', { points: pts.join(' '), fill: 'none', stroke: color, 'pointer-events': 'none', 'stroke-width': 3, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }, p);
   via.forEach(([x, y]) => el('circle', { class: 'dot', cx: x, cy: y, r: 6 * scaleFor(p), fill: color, 'pointer-events': 'none' }, p));
@@ -132,7 +156,7 @@ function shotTabs(imgs, redraw) {
   const nav = document.createElement('div'); nav.className = 'tabs';
   imgs.forEach((_, i) => {
     const b = nav.appendChild(document.createElement('button'));
-    b.type = 'button'; b.textContent = 'Screen ' + (i + 1); b.className = i === shot ? 'on' : '';
+    b.type = 'button'; b.textContent = tr('Screen {n}', { n: i + 1 }); b.className = i === shot ? 'on' : '';
     b.onclick = () => { shot = i; redraw(); };
   });
   return nav;
@@ -143,7 +167,7 @@ function render() {
   $('#mapCard').dataset.name = map().displayName; $('#agCard').dataset.name = agent().displayName;
   $('#mapCard').style.backgroundImage = `url(${map().listViewIcon})`;
   $('#agCard').style.backgroundImage = `url(${agent().displayIcon})`;
-  $('#sub').textContent = [agent().displayName, (S.goal ? `${ability(S.goal.ab).displayName} (${goalLabel(S.goal.name)})` : agent().abilities.filter(a => S.abs.has(a.slot)).map(a => a.displayName).join(', ')) || 'Toutes les compétences'].join(' · ');
+  $('#sub').textContent = [agent().displayName, (S.goal ? `${ability(S.goal.ab).displayName} (${goalLabel(S.goal.ab, S.goal.name)})` : agent().abilities.filter(a => S.abs.has(a.slot)).map(a => a.displayName).join(', ')) || tr('Toutes les compétences')].join(' · ');
   $$('[data-side]').forEach(b => b.classList.toggle('on', b.dataset.side === S.side));
   $('#fav').classList.toggle('on', S.fav);
   $('#abs').replaceChildren(...agent().abilities.map(a => {
@@ -172,7 +196,7 @@ function render() {
     for (const id in marks) marks[id].classList.toggle('dim', !!pin && id !== pin);
     const ls = groups[pin || hover] || [], far = l => byStart ? l.end : l.start;
     ls.forEach((l, i) => {
-      const color = COLORS[i % COLORS.length], path = el('g', {}, lines);
+      const color = ls.length > 1 ? COLORS[i % COLORS.length] : MARK, path = el('g', {}, lines);
       line(path, l, color);
       // Seuls les points confondus sont décalés ; les autres restent à leur vraie place, quel que soit le zoom
       const same = ls.slice(0, i).filter(o => Math.hypot(far(o)[0]-far(l)[0], far(o)[1]-far(l)[1]) < 3).length;
@@ -185,7 +209,7 @@ function render() {
     });
   };
   for (const [id, ls] of Object.entries(groups)) {
-    const at = byStart ? ls[0].start : ls[0].end, color = byStart ? '#ffc857' : '#8b93ff';
+    const at = byStart ? ls[0].start : ls[0].end, color = byStart ? FROM : MARK;
     const g = marks[id] = icon(svg, at, byStart ? agent().displayIcon : ability(ls[0].ab)?.displayIcon, color, 16);
     g.querySelector('circle').setAttribute('stroke-width', 3);
     const badge = (txt, dx, dy) => {
@@ -198,7 +222,7 @@ function render() {
       // Petits logos des sorts disponibles depuis ce départ
       [...new Set(ls.map(l => l.ab))].slice(0, 2).forEach((ab, i) => {
         const x = at[0] + (i ? -14 : 14), y = at[1] + 13;
-        el('rect', { x: x - 9, y: y - 9, width: 18, height: 18, rx: 5, fill: '#0b0a10', stroke: '#8b93ff' }, g);
+        el('rect', { x: x - 9, y: y - 9, width: 18, height: 18, rx: 5, fill: '#0b0a10', stroke: MARK }, g);
         el('image', { href: ability(ab)?.displayIcon, x: x - 7, y: y - 7, width: 14, height: 14 }, g);
       });
     } else {
@@ -219,33 +243,36 @@ function render() {
   update();
   if (draft?.start) line(svg, draft);
   if (draft?.start) icon(svg, draft.start, agent().displayIcon, '#ff5a67');
-  $('#hint').textContent = draft ? (draft.start ? 'Maj+clic : ajouter un rebond. Clic : arrivée.' : 'Clique sur le départ')
-    : prefs.creation ? 'Clique sur la map pour placer ton départ (clic droit : annuler)'
-    : list().length ? '' : 'Aucune lineup pour ces filtres';
+  $('#hint').textContent = draft ? tr(draft.start ? 'Maj+clic : ajouter un rebond. Clic : arrivée.' : 'Clique sur le départ')
+    : prefs.creation ? tr('Clique sur la map pour placer ton départ (clic droit : annuler)')
+    : list().length ? '' : tr('Aucune lineup pour ces filtres');
 }
-function goalButton(name, on, click) {
+function goalButton(label, on, click) {
   const b = document.createElement('button');
-  b.type = 'button'; b.textContent = goalLabel(name); b.className = on ? 'on' : ''; b.onclick = click;
+  b.type = 'button'; b.append(Object.assign(document.createElement('span'), { textContent: label })); b.title = label; b.className = on ? 'on' : ''; b.onclick = click;
   return b;
 }
 function drawGoalBar() {
   $$('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
   const all = pool().filter(l => !S.fav || l.fav);
+  let num = 0;
   $('#goalBar').replaceChildren(...agent().abilities.filter(a => goalsFor(a.slot).length).map(a => {
     const row = document.createElement('div'); row.className = 'goalrow';
-    const img = new Image(); img.src = a.displayIcon; img.title = a.displayName;
-    row.append(img, ...goalsFor(a.slot).map(name => {
+    const img = new Image(), buttons = document.createElement('div'); img.src = a.displayIcon; img.title = a.displayName;
+    row.append(img, buttons);
+    buttons.append(...goalSet(a.slot).map(({ name, label }) => {
       const on = S.goal?.ab === a.slot && S.goal.name === name, n = all.filter(l => l.ab === a.slot && l.goal === name).length;
-      const b = goalButton(name, on, () => { S.goal = on ? null : { ab: a.slot, name }; reset(); });
+      const b = goalButton(label, on, () => { S.goal = on ? null : { ab: a.slot, name }; reset(); });
       b.append(Object.assign(document.createElement('small'), { textContent: n }));
-      b.disabled = !n && !on; b.dataset.goal = name;
+      b.disabled = !n && !on; b.dataset.goal = name; b.dataset.slot = a.slot; b.dataset.n = ++num;
       return b;
     }));
     return row;
   }));
   const n = unsorted().length;
   $('#sort').hidden = !n;
-  $('#sort').textContent = `Trier ${n} lineup${n > 1 ? 's' : ''} sans intention`;
+  $('#sort').textContent = tr('Trier {n} lineup{s} sans intention', { n, s: n > 1 ? 's' : '' });
+  $('#goalEdit').textContent = num ? tr('Modifier les filtres') : tr('Créer des filtres pour {agent}', { agent: agent().displayName });
 }
 // Tri rapide : un clic sur l'intention enregistre et passe à la lineup suivante
 let sorting = null;
@@ -255,17 +282,17 @@ function nextSort() {
   if (l) open(l); else if (sorting.length) nextSort(); else close();
 }
 function drawGoalPick() {
-  const names = goalsFor(cur.ab), box = $('#goalPick');
+  const names = goalSet(cur.ab), box = $('#goalPick');
   box.hidden = !names.length;
   if (!names.length) return;
   const h = document.createElement('h4');
-  h.textContent = sorting ? `Intention · ${sorting.length} après celle-ci` : 'Intention';
-  box.replaceChildren(h, ...names.map(name => goalButton(name, cur.goal === name, async () => {
+  h.textContent = sorting ? tr('Intention · {n} après celle-ci', { n: sorting.length }) : tr('Intention');
+  box.replaceChildren(h, ...names.map(({ name, label }) => goalButton(label, cur.goal === name, async () => {
     if (cur.goal === name && !sorting) delete cur.goal; else cur.goal = name;
     await api.save(data);
     if (sorting) nextSort(); else drawGoalPick();
   })));
-  if (sorting) box.append(Object.assign(goalButton('Passer', false, nextSort), { className: 'wide' }));
+  if (sorting) box.append(Object.assign(goalButton(tr('Passer'), false, nextSort), { className: 'wide' }));
 }
 function reset() { pin = hover = null; draft = null; render(); }
 // En jeu, la lineup choisie s'affiche dans le panneau compact ; en mode création ou hors du jeu, dans la grande vue
@@ -276,24 +303,24 @@ async function openLineup(l) {
 }
 function open(l) {
   cur = l; shot = 0; views.clear(); tab = l.images.length || !l.video ? 'image' : 'video';
-  $('#del').textContent = 'Supprimer'; sure = null;
+  $('#del').textContent = tr('Supprimer'); sure = null;
   $('#home').hidden = true; $('#detail').hidden = $('#back').hidden = false;
   $$('header select, header [data-side], #abs, #fav, #add').forEach(e => e.hidden = true);
   $('#title').textContent = ability(l.ab)?.displayName; $('#desc').textContent = l.desc; drawGoalPick();
   const s = base($('#mini')); line(s, l);
-  icon(s, l.start, agent().displayIcon, '#ffc857', 30); icon(s, l.end, ability(l.ab)?.displayIcon, '#8b93ff', 22);
+  icon(s, l.start, agent().displayIcon, FROM, 30); icon(s, l.end, ability(l.ab)?.displayIcon, MARK, 22);
   $('#mini').toggleAttribute('hidden', !!l.pos);
   $('#posBox').replaceChildren();
   let zoom = null;
   for (const [url, name] of [[l.pos, 'Position'], [l.result, 'Résultat']]) if (url) {
-    const p = $('#posBox').appendChild(new Image()); p.src = url; p.title = name + ' : agrandir / réduire';
+    const p = $('#posBox').appendChild(new Image()); p.src = url; p.title = tr('{name} : agrandir / réduire', { name: tr(name) });
     p.onclick = () => (zoom = zoom === url ? null : url) ? $('#view').replaceChildren(zoomable(shotView({ url, dots: [] }), url)) : show();
   }
   show();
 }
 function show() {
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  $('#star').textContent = cur.fav ? '★ Retirer des favoris' : '☆ Ajouter aux favoris';
+  $('#star').textContent = tr(cur.fav ? '★ Retirer des favoris' : '☆ Ajouter aux favoris');
   if (tab === 'image' && cur.images.length === 2) {
     const pair = document.createElement('div'); pair.className = 'pair';
     pair.append(...cur.images.map(img => {
@@ -309,7 +336,7 @@ function show() {
   } else {
     const m = document.createElement(tab === 'video' && cur.video ? 'video' : 'span');
     if (m.tagName === 'VIDEO') { m.src = cur.video; m.controls = true; }
-    else m.textContent = tab === 'image' ? 'Pas d’image' : 'Pas de vidéo';
+    else m.textContent = tr(tab === 'image' ? 'Pas d’image' : 'Pas de vidéo');
     $('#view').replaceChildren(m);
   }
 }
@@ -344,12 +371,17 @@ async function openForm() {
   const blank = () => ({ charges: null, bounces: null, moves: [] });
   if (!draft.techs) {
     // Description déjà au format habituel : les boutons la reprennent sans la réécrire
-    const old = /^\s*(?:(jump\s*throw|crouch)\s*-\s*)?([0-3])\s*charges?(?:\s+([0-2])\s*rebonds?)?\s*$/i.exec(draft.desc || '');
+    const old = /^\s*(?:(jump\s*throw|crouch)\s*-\s*)?([0-3])\s*charges?(?:\s+([0-2])\s*(?:rebond|bounce)s?)?\s*$/i.exec(draft.desc || '');
     draft.techs = [old ? { charges: +old[2], bounces: old[3] === undefined ? null : +old[3], moves: old[1] ? [/crouch/i.test(old[1]) ? 'Crouch' : 'JumpThrow'] : [] } : blank()];
     draft.auto = old ? [draft.desc] : [];
   }
   while (draft.techs.length < 3) draft.techs.push(blank());
-  draft.auto ||= draft.techs.map((t, i) => autoLine(t, i, draft.shots || 1));
+  // La partie générée a pu être écrite dans l'autre langue
+  const written = (draft.desc || '').split('\n');
+  draft.auto ||= draft.techs.map((t, i) => {
+    const line = to => autoLine(t, i, draft.shots || 1, to);
+    return [lang, 'fr', 'en'].map(line).find(s => s && written.some(l => l.startsWith(s))) ?? line(lang);
+  });
   $('#dlg form').reset(); $('#dlg').returnValue = ''; shot = 0; views.clear(); dest = 'aim';
   $('#fAb').replaceChildren(...agent().abilities.map(a => new Option(a.displayName, a.slot)));
   $('#fAb').value = draft.ab;
@@ -362,13 +394,13 @@ async function openForm() {
   drawChoices(); drawEditor(); $('#dlg').showModal();
 }
 const MOVES = ['JumpThrow', 'Crouch', 'Run', 'Clic droit'];
-function techText(t) {
+function techText(t, to = lang) {
   if (!t) return '';
-  const n = (v, word) => v == null ? '' : `${v} ${word}${v > 1 ? 's' : ''}`;
-  return [t.moves.join(' + '), [n(t.charges, 'charge'), n(t.bounces, 'rebond')].filter(Boolean).join(' ')].filter(Boolean).join(' - ');
+  const n = (v, word) => v == null ? '' : `${v} ${tr(word, {}, to)}${v > 1 ? 's' : ''}`;
+  return [t.moves.map(m => tr(m, {}, to)).join(' + '), [n(t.charges, 'charge'), n(t.bounces, 'rebond')].filter(Boolean).join(' ')].filter(Boolean).join(' - ');
 }
-function autoLine(t, i, n) {
-  const text = i < n ? techText(t) : '';
+function autoLine(t, i, n, to) {
+  const text = i < n ? techText(t, to) : '';
   return text && n > 1 ? `${i + 1} : ${text}` : text;
 }
 // Met à jour la partie générée de chaque ligne en gardant ce qui a été ajouté à la main
@@ -398,19 +430,19 @@ function drawChoices() {
     const img = new Image(); img.src = a.displayIcon; b.append(img, a.displayName);
     return b;
   }));
-  const names = goalsFor($('#fAb').value), title = document.createElement('h4');
-  title.textContent = 'Intention';
+  const names = goalSet($('#fAb').value), title = document.createElement('h4');
+  title.textContent = tr('Intention');
   $('#goalForm').hidden = !names.length;
-  $('#goalForm').replaceChildren(title, ...names.map(name => goalButton(name, draft.goal === name, () => { draft.goal = draft.goal === name ? undefined : name; drawChoices(); })));
+  $('#goalForm').replaceChildren(title, ...names.map(({ name, label }) => goalButton(label, draft.goal === name, () => { draft.goal = draft.goal === name ? undefined : name; drawChoices(); })));
   // Un bloc de boutons par tir ; recliquer sur une valeur la retire
   const n = +$('#fShots').value;
   const row = (...items) => { const d = document.createElement('div'); d.className = 'tabs'; d.style.marginBottom = '4px'; d.append(...items); return d; };
   $('#tech').replaceChildren(...draft.techs.slice(0, n).flatMap((t, i) => {
     const numbers = (title, key, max) => [Object.assign(document.createElement('span'), { textContent: title }),
       ...Array.from({ length: max + 1 }, (_, v) => choice(v, t[key] === v, () => t[key] = t[key] === v ? null : v))];
-    return [...(n > 1 ? [Object.assign(document.createElement('b'), { textContent: 'Tir ' + (i + 1) })] : []),
-      row(...numbers('Charges', 'charges', 3)), row(...numbers('Rebonds', 'bounces', 2)),
-      Object.assign(row(...MOVES.map(m => choice(m, t.moves.includes(m), () => t.moves = t.moves.includes(m) ? t.moves.filter(x => x !== m) : [...t.moves, m]))), { className: 'tabs moves' })];
+    return [...(n > 1 ? [Object.assign(document.createElement('b'), { textContent: tr('Tir {n}', { n: i + 1 }) })] : []),
+      row(...numbers(tr('Charges'), 'charges', 3)), row(...numbers(tr('Rebonds'), 'bounces', 2)),
+      Object.assign(row(...MOVES.map(m => choice(tr(m), t.moves.includes(m), () => t.moves = t.moves.includes(m) ? t.moves.filter(x => x !== m) : [...t.moves, m]))), { className: 'tabs moves' })];
   }));
 }
 $('#fShots').onchange = () => { syncDesc(); drawChoices(); };
@@ -429,7 +461,7 @@ function drawEditor() {
   $('#thumbs').hidden = $('#size').parentElement.hidden = single;
   $('#thumbs').replaceChildren(shotTabs(draft.images, drawEditor));
   $('#rmImg').hidden = !img;
-  if (!img) return $('#editor').replaceChildren({ pos: 'Ctrl+V pour coller ta position (sinon la map sera affichée)', result: 'Ctrl+V pour coller le résultat final (facultatif)' }[dest] || 'Aucun screen pour l’instant');
+  if (!img) return $('#editor').replaceChildren(tr({ pos: 'Ctrl+V pour coller ta position (sinon la map sera affichée)', result: 'Ctrl+V pour coller le résultat final (facultatif)' }[dest] || 'Aucun screen pour l’instant'));
   const box = shotView(img);
   if (single) return $('#editor').replaceChildren(zoomable(box, img.url));
   if (draft.images.length === 2) box.classList.add('guide');
@@ -526,7 +558,7 @@ $('#fav').onclick = () => { S.fav = !S.fav; reset(); };
 // Mode création : un clic sur la map démarre une lineup, les touches de capture sont actives en jeu
 function showMode() {
   $('#add').textContent = '✎';
-  $('#add').title = prefs.creation ? 'Mode création activé' : 'Mode création désactivé';
+  $('#add').title = tr(prefs.creation ? 'Mode création activé' : 'Mode création désactivé');
   $('#add').classList.toggle('on', !!prefs.creation);
   api.setCreation(!!prefs.creation);
 }
@@ -534,20 +566,20 @@ $('#add').onclick = () => { prefs.creation = !prefs.creation; remember(); showMo
 function cancelDraft() { draft = null; render(); }
 // Échap recule d'un cran : tracé en cours, lineup ouverte (comme « Retour »), puis arrivée verrouillée
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.repeat || $('dialog[open]')) return;
-  if (draft) cancelDraft(); else if (!$('#detail').hidden) close(); else if (pin) { pin = hover = null; render(); } });
+  if (!$('#picker').hidden) $('#picker').hidden = true; else if (draft) cancelDraft(); else if (!$('#detail').hidden) close(); else if (pin) { pin = hover = null; render(); } });
 // Raccourcis de filtres, sur la map seulement ; `keys` vient de main.js (voir keys.js)
 let keys = mergeKeys();
-function setKeys(k) { keys = k; $('#hide').title = `Masquer (${keyLabel(keys.overlay)})`; drawHints(); }
+function setKeys(k) { keys = k; $('#hide').title = tr('Masquer ({key})', { key: keyLabel(keys.overlay) }); drawHints(); }
 function hint(button, id) {
   button?.querySelector('kbd')?.remove();
   if (button && keys[id]) button.append(Object.assign(document.createElement('kbd'), { textContent: keyLabel(keys[id]) }));
 }
 // Rappelle chaque touche sur son bouton ; pour les bascules, sur le choix vers lequel elle mène
 function drawHints() {
-  $$('#goalBar [data-goal]').forEach(b => hint(b, 'goal:' + b.dataset.goal));
+  $$('#goalBar [data-goal]').forEach(b => hint(b, 'goal:' + b.dataset.n));
   $$('[data-view]').forEach(b => hint(b, b.dataset.view === S.view ? '' : 'view'));
   $$('[data-side]').forEach(b => hint(b, b.dataset.side === S.side ? '' : 'side'));
-  $('#fav').title = 'Favoris' + (keys.fav ? ` (${keyLabel(keys.fav)})` : '');
+  $('#fav').title = tr('Favoris') + (keys.fav ? ` (${keyLabel(keys.fav)})` : '');
 }
 document.addEventListener('keydown', e => {
   if (e.repeat || draft || $('#home').hidden || !$('#picker').hidden || $('dialog[open]') || e.target.closest?.('input,textarea,select')) return;
@@ -557,7 +589,7 @@ document.addEventListener('keydown', e => {
   filter(id);
 });
 function filter(id) {
-  const target = id === 'view' ? `[data-view]:not(.on)` : id === 'side' ? `[data-side]:not(.on)` : id === 'fav' ? '#fav' : `#goalBar [data-goal="${id.slice(5)}"]`;
+  const target = id === 'view' ? `[data-view]:not(.on)` : id === 'side' ? `[data-side]:not(.on)` : id === 'fav' ? '#fav' : `#goalBar [data-n="${id.slice(5)}"]`;
   $(target)?.click(); // un filtre sans lineup est désactivé : la touche ne fait rien
 }
 // Vignette de la map en jeu : main.js demande à l'afficher (sans id) ou à changer un filtre, on lui renvoie la map à jour
@@ -572,11 +604,14 @@ api.onMap(id => {
 });
 function mapView() {
   const chip = (id, label, on, off) => ({ key: keys[id] && keyLabel(keys[id]), label, on, off });
+  const buttons = $$('#goalBar [data-goal]'), label = b => goalLabel(b.dataset.slot, b.dataset.goal);
+  // Même nom sur deux sorts : l'icône du sort les distingue
+  const icon = b => buttons.filter(o => label(o) === label(b)).length > 1 ? { icon: ability(b.dataset.slot).displayIcon } : {};
   return {
-    svg: $('#map').innerHTML, name: map().displayName, sub: $('#sub').textContent, empty: !list().length,
-    help: `${keys.mod ? keyLabel(keys.mod) + ' + touche · ' : ''}${keyLabel(keys.overlay)} : choisir`,
-    modes: [chip('view', S.view === 'start' ? 'Départs' : 'Arrivées', true), chip('side', S.side === 'défense' ? 'Défense' : 'Attaque', true), chip('fav', 'Favoris', S.fav)],
-    goals: $$('#goalBar [data-goal]').map(b => chip('goal:' + b.dataset.goal, `${goalLabel(b.dataset.goal)} ${b.querySelector('small').textContent}`, b.classList.contains('on'), b.disabled))
+    svg: $('#map').innerHTML, vars: Object.fromEntries(['--mark', '--from', '--ac', '--turn', '--tint', ...COLORS.map(c => c.slice(4, -1))].map(v => [v, getComputedStyle(document.documentElement).getPropertyValue(v)])), name: map().displayName, sub: $('#sub').textContent, empty: !list().length,
+    help: (keys.mod ? tr('{key} + touche · ', { key: keyLabel(keys.mod) }) : '') + tr('{key} : choisir', { key: keyLabel(keys.overlay) }),
+    modes: [chip('view', tr(S.view === 'start' ? 'Départs' : 'Arrivées'), true), chip('side', tr(S.side === 'défense' ? 'Défense' : 'Attaque'), true), chip('fav', tr('Favoris'), S.fav)],
+    goals: buttons.map(b => ({ ...chip('goal:' + b.dataset.n, `${label(b)} ${b.querySelector('small').textContent}`, b.classList.contains('on'), b.disabled), ...icon(b) }))
   };
 }
 // Clic droit : annule le point en cours, sinon recentre la map
@@ -588,7 +623,7 @@ $('#map').oncontextmenu = e => {
 $('#mapSel').onchange = () => { choose('#agSel', prefs.agent[map().uuid]); restore(); $('#map').setAttribute('viewBox', '0 0 1024 1024'); reset(); };
 function picker(kind) {
   const isMap = kind === 'map', sel = $(isMap ? '#mapSel' : '#agSel');
-  $('#pTitle').textContent = isMap ? 'Choisir une map' : 'Choisir un agent';
+  $('#pTitle').textContent = tr(isMap ? 'Choisir une map' : 'Choisir un agent');
   $('#grid').className = isMap ? '' : 'ag';
   $('#grid').replaceChildren(...(isMap ? maps : agents).map(x => {
     const b = document.createElement('button');
@@ -599,10 +634,16 @@ function picker(kind) {
     b.onclick = () => { sel.value = x.uuid; $('#picker').hidden = true; sel.onchange(); };
     return b;
   }));
-  $('#picker').hidden = false;
+  $('#picker').hidden = false; $('#picker').dataset.kind = kind;
 }
 $$('[data-pick-list]').forEach(b => b.onclick = () => picker(b.dataset.pickList));
 $('#pClose').onclick = () => $('#picker').hidden = true;
+// Un clic à côté ferme le choix de map ou d'agent. Sur la map ou le bouton qui l'a ouvert, il ne fait rien d'autre
+document.addEventListener('click', e => {
+  if ($('#picker').hidden || e.target.closest('#picker')) return;
+  $('#picker').hidden = true;
+  if (e.target.closest(`#map, [data-pick-list="${$('#picker').dataset.kind}"]`)) e.stopPropagation();
+}, true);
 // Zoom à la molette, déplacement à la souris, double-clic pour recentrer
 const svgMap = $('#map'), box = () => svgMap.viewBox.baseVal;
 let drag, moved;
@@ -629,64 +670,71 @@ let pending = 0, wipe = false;
 function showCaptures(n) {
   pending = n; wipe = false;
   $('#caps').hidden = !n;
-  $('#caps').textContent = `📷 ${n} lineup(s) capturée(s) · Vider`;
+  $('#caps').textContent = tr('📷 {n} lineup(s) capturée(s) · Vider', { n });
 }
 api.onCaptures(showCaptures);
 api.captures().then(q => showCaptures(q.length));
 $('#caps').onclick = async () => {
-  if (!wipe) { wipe = true; $('#caps').textContent = `Confirmer : supprimer ${pending} capture(s)`; return; }
+  if (!wipe) { wipe = true; $('#caps').textContent = tr('Confirmer : supprimer {n} capture(s)', { n: pending }); return; }
   await api.clearCaptures();
 };
 $('#dlg').onkeydown = e => { if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); $('#dlg form').requestSubmit($('#dlg [value=ok]')); } };
 // Une nouvelle version a été téléchargée en arrière-plan : le bouton redémarre l'application dessus
-api.onUpdate(version => { $('#update').hidden = false; $('#update').title = `Installer la version ${version} et redémarrer`; });
+api.onUpdate(version => { $('#update').hidden = false; $('#update').title = tr('Installer la version {version} et redémarrer', { version }); });
 $('#update').onclick = () => api.installUpdate();
 // Export et import peuvent durer : le bouton indique que c'est en cours, puis le résultat s'affiche
+// Erreur venue de main.js, sans le préfixe ajouté par Electron
+const cause = e => tr(e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, ''));
 async function transfer(button, busy, failed, run) {
   const label = button.textContent;
-  $('#exp').disabled = $('#imp').disabled = true; button.textContent = busy;
+  const all = [$('#exp'), $('#imp'), $('#bRestore')]; all.forEach(b => b.disabled = true); button.textContent = busy;
   let message;
   try { message = await run(); }
-  catch (e) { message = `${failed} : ${e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, '')}`; }
-  button.textContent = label; $('#exp').disabled = $('#imp').disabled = false;
+  catch (e) { message = `${failed} : ${cause(e)}`; }
+  button.textContent = label; all.forEach(b => b.disabled = false);
   if (message) alert(message);
 }
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
-$('#exp').onclick = () => transfer($('#exp'), 'Export…', 'Export impossible', async () => {
+$('#exp').onclick = () => transfer($('#exp'), tr('Export…'), tr('Export impossible'), async () => {
   const r = await api.exportAll(data);
-  return r && `Export terminé : ${plural(r.count, 'lineup')} (${Math.max(1, Math.round(r.size / 1e6))} Mo).` + (r.missing ? `\n${plural(r.missing, 'image')} introuvable${r.missing > 1 ? 's' : ''} sur le disque.` : '');
+  return r && tr('Export terminé : {what} ({size} Mo).', { what: plural(r.count, 'lineup'), size: Math.max(1, Math.round(r.size / 1e6)) }) + (r.missing ? '\n' + tr('{what} introuvable{s} sur le disque.', { what: plural(r.missing, 'image'), s: r.missing > 1 ? 's' : '' }) : '');
 });
-$('#imp').onclick = () => transfer($('#imp'), 'Import…', 'Import impossible', async () => {
+$('#imp').onclick = () => transfer($('#imp'), tr('Import…'), tr('Import impossible'), async () => {
   const r = await api.importAll();
   if (!r) return;
-  if (r.added) { data = r.all; data.forEach(toOneSide); draft = null; $('#options').close(); close(); }
-  return `Import terminé : ${plural(r.added, 'lineup')} ajoutée${r.added > 1 ? 's' : ''}, ${r.skipped} déjà présente${r.skipped > 1 ? 's' : ''}.`;
+  if (r.added) { adopt(r.all); draft = null; $('#options').close(); close(); }
+  return tr('Import terminé : {what} ajoutée{s}, {skipped} déjà présente{s2}.', { what: plural(r.added, 'lineup'), s: r.added > 1 ? 's' : '', skipped: r.skipped, s2: r.skipped > 1 ? 's' : '' });
 });
 $('#agSel').onchange = () => { restore(); reset(); };
 $('#back').onclick = close;
 $('#star').onclick = async () => { cur.fav = !cur.fav; await api.save(data); show(); };
 let sure;
 $('#del').onclick = async () => {
-  if (sure !== cur.id) { sure = cur.id; $('#del').textContent = 'Confirmer la suppression'; return; }
-  data = data.filter(l => l !== cur); await api.save(data); $('#del').textContent = 'Supprimer'; pin = hover = null; close();
+  if (sure !== cur.id) { sure = cur.id; $('#del').textContent = tr('Confirmer la suppression'); return; }
+  data = data.filter(l => l !== cur); await api.save(data); $('#del').textContent = tr('Supprimer'); pin = hover = null; close();
 };
+// Remet les lineups au format actuel, dont celles créées avec la première version
+function adopt(list) {
+  data = list;
+  data.forEach(toOneSide);
+  data.forEach(l => l.images ||= l.image ? [{ url: l.image, dots: [] }] : []);
+}
 (async () => {
   try {
+    ({ goals = {}, colors = {} } = await api.settings());
+    applyColors(colors);
     const get = async u => (await (await fetch('https://valorant-api.com/v1/' + u)).json()).data;
-    const [m, a] = await Promise.all([get('maps'), get('agents?isPlayableCharacter=true&language=fr-FR')]);
+    const [m, a] = await Promise.all([get('maps'), get('agents?isPlayableCharacter=true&language=' + (lang === 'en' ? 'en-US' : 'fr-FR'))]);
     const byName = (x, y) => x.displayName.localeCompare(y.displayName);
     maps = m.filter(x => x.displayIcon && x.tacticalDescription).sort(byName);
     agents = a.sort(byName);
     agents.forEach(x => x.abilities = x.abilities.filter(b => b.slot !== 'Passive' && b.displayIcon));
-    data = await api.load();
-    data.forEach(toOneSide);
-    // Reprend les lineups créées avec la première version
-    data.forEach(l => l.images ||= l.image ? [{ url: l.image, dots: [] }] : []);
+    adopt(await api.load());
     $('#mapSel').append(...maps.map(x => new Option(x.displayName, x.uuid)));
     $('#agSel').append(...agents.map(x => new Option(x.displayName, x.uuid)));
     choose('#mapSel', prefs.map); choose('#agSel', prefs.agent[map().uuid]); restore();
     setKeys(await api.keys());
     showMode();
     render();
-  } catch (e) { $('#hint').textContent = 'Chargement impossible : ' + e.message; }
+  } catch (e) { $('#hint').textContent = tr('Chargement impossible : {error}', { error: e.message }); }
 })();
