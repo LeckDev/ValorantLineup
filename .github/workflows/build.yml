@@ -16,7 +16,14 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test
+      - name: Tests
+        shell: bash
+        # Les tests en échec sont repris dans une annotation, lisible sans connexion à GitHub
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/tests.txt" && exit 0
+          grep -E -A25 '^ *(not ok|✖)' "$RUNNER_TEMP/tests.txt" | head -90 | tr -d '\r' | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g;s/^/::error title=Tests en échec::/'
+          exit 1
       - name: Le tag doit correspondre à package.json
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
