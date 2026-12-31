@@ -16,6 +16,7 @@ Overlay Electron pour Windows : lineups Valorant. L'utilisateur parle français 
 - `src/panel.html`, `src/panel.js` : vignette affichée par-dessus le jeu (position et résultat, puis visée) ; `src/mark.js` : dessin des repères, partagé avec l'interface
 - `src/map.html`, `src/map.js` : vignette de la map en jeu, affichée quand Alt est relâché seul (`watchAlt()` lit l'état d'Alt et de Tab avec `GetAsyncKeyState`, sans hook clavier) ; c'est une copie de `#map` envoyée par `mapView()` (`src/app.js`), les filtres restent dans l'interface
 - `src/queue.html`, `src/queue.js` : screens en attente, en bas à gauche en mode création ; exclue des captures d'écran
+- `build/icon.svg` : dessin du logo ; `build/icon.ico` (application) et `src/logo.png` (fenêtre, README) en sont tirés, avec des traits plus épais jusqu'à 48 px. Le logo de l'en-tête, dans `index.html`, suit le thème
 - `src/capture.html` : fenêtre cachée qui garde le flux d'écran ouvert pour des captures instantanées
 - `test/ui.test.mjs` : tests de l'interface avec une fausse `window.api` ; `test/share.test.mjs` : export et import ; `test/keys.test.mjs` : raccourcis ; `test/backup.test.mjs` : sauvegarde ; `test/i18n.test.mjs` : traductions ; `test/smoke.mjs` : démarrage de la vraie application
 

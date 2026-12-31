@@ -424,9 +424,15 @@ function choice(label, on, click) {
   b.onclick = () => { click(); syncDesc(); drawChoices(); };
   return b;
 }
+// Charges et rebonds n'existent que pour les deux flèches de Sova
+const SOVA = '320b2a48-4d9b-a075-30f1-1f93a9b638fa';
+const isArrow = slot => agent().uuid === SOVA && ['', 'Ability1', 'Ability2'].includes(slot);
 function drawChoices() {
   $('#abPick').replaceChildren(...agent().abilities.map(a => {
-    const b = choice('', $('#fAb').value === a.slot, () => $('#fAb').value = a.slot);
+    const b = choice('', $('#fAb').value === a.slot, () => {
+      $('#fAb').value = a.slot;
+      if (!isArrow(a.slot)) draft.techs.forEach(t => { t.charges = t.bounces = null; });
+    });
     const img = new Image(); img.src = a.displayIcon; b.append(img, a.displayName);
     return b;
   }));
@@ -437,11 +443,13 @@ function drawChoices() {
   // Un bloc de boutons par tir ; recliquer sur une valeur la retire
   const n = +$('#fShots').value;
   const row = (...items) => { const d = document.createElement('div'); d.className = 'tabs'; d.style.marginBottom = '4px'; d.append(...items); return d; };
+  const arrow = isArrow($('#fAb').value);
   $('#tech').replaceChildren(...draft.techs.slice(0, n).flatMap((t, i) => {
     const numbers = (title, key, max) => [Object.assign(document.createElement('span'), { textContent: title }),
       ...Array.from({ length: max + 1 }, (_, v) => choice(v, t[key] === v, () => t[key] = t[key] === v ? null : v))];
     return [...(n > 1 ? [Object.assign(document.createElement('b'), { textContent: tr('Tir {n}', { n: i + 1 }) })] : []),
-      row(...numbers(tr('Charges'), 'charges', 3)), row(...numbers(tr('Rebonds'), 'bounces', 2)),
+      // Des valeurs déjà enregistrées pour un autre sort restent affichées, pour pouvoir les retirer
+      ...(arrow || t.charges != null || t.bounces != null ? [row(...numbers(tr('Charges'), 'charges', 3)), row(...numbers(tr('Rebonds'), 'bounces', 2))] : []),
       Object.assign(row(...MOVES.map(m => choice(tr(m), t.moves.includes(m), () => t.moves = t.moves.includes(m) ? t.moves.filter(x => x !== m) : [...t.moves, m]))), { className: 'tabs moves' })];
   }));
 }
@@ -620,7 +628,7 @@ $('#map').oncontextmenu = e => {
   if (draft) return cancelDraft();
   $('#map').setAttribute('viewBox', '0 0 1024 1024'); rescale();
 };
-$('#mapSel').onchange = () => { choose('#agSel', prefs.agent[map().uuid]); restore(); $('#map').setAttribute('viewBox', '0 0 1024 1024'); reset(); };
+$('#mapSel').onchange = () => { restore(); $('#map').setAttribute('viewBox', '0 0 1024 1024'); reset(); };
 function picker(kind) {
   const isMap = kind === 'map', sel = $(isMap ? '#mapSel' : '#agSel');
   $('#pTitle').textContent = tr(isMap ? 'Choisir une map' : 'Choisir un agent');

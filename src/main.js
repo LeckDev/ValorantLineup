@@ -212,7 +212,7 @@ app.on('second-instance', () => show());
 app.whenReady().then(() => {
   setLang(lang = firstLang());
   runBackup();
-  win = new BrowserWindow({ width: 1400, height: 860, frame: false, backgroundColor: '#15121d',
+  win = new BrowserWindow({ width: 1400, height: 860, frame: false, backgroundColor: '#15121d', icon: path.join(__dirname, 'logo.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   win.webContents.on('did-start-loading', () => recording = false);
   grabber = new BrowserWindow({ show: false, skipTaskbar: true,

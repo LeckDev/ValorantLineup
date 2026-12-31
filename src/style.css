@@ -8,11 +8,11 @@ button.on{background:color-mix(in srgb,var(--ac) 14.1%,transparent);border-color
 header{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--s0) 80%,transparent);-webkit-app-region:drag}
 header *{-webkit-app-region:no-drag}header button{background:transparent}.sp{flex:1;align-self:stretch;-webkit-app-region:drag}
 .brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;letter-spacing:-.2px;margin-right:12px}
-.brand i{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 0 18px color-mix(in srgb,var(--ac) 53.3%,transparent)}
+.brand svg{width:26px;height:26px;fill:none;stroke:var(--mark);stroke-width:26;stroke-linecap:round;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ac) 60%,transparent))}.brand .aim{fill:var(--tx);stroke:none}.brand .from{fill:var(--from);stroke:none}
 main{flex:1;min-height:0;display:flex;gap:14px;padding:14px}h4{margin:8px 0 0;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
 .side,aside{display:flex;flex-direction:column;gap:9px;overflow:auto;padding:14px;background:var(--s1);border:1px solid var(--line);border-radius:16px;position:relative}
 .side{width:300px}aside{width:400px}.side>*{flex:none}.row{display:flex;gap:6px}.row>*{flex:1}#hint{color:var(--mut);line-height:1.5}#hint:empty{display:none}
-#add{padding:11px;font-weight:700}#add.on{background:linear-gradient(135deg,var(--ac),var(--ac2));border-color:transparent;color:var(--on);box-shadow:0 6px 24px color-mix(in srgb,var(--ac) 33.3%,transparent)}
+#add{padding:11px;font-weight:700}#add.on{background:var(--g);border-color:transparent;color:var(--on);box-shadow:0 6px 24px color-mix(in srgb,var(--ac) 33.3%,transparent)}
 .card{height:96px;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--s2) center/cover;display:flex;align-items:flex-end;justify-content:flex-end;padding:10px}
 .card::before{content:attr(data-name);position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px;font-size:18px;font-weight:800;background:linear-gradient(0deg,color-mix(in srgb,var(--bg) 90.2%,transparent),color-mix(in srgb,var(--bg) 0%,transparent) 70%)}
 .card button{position:relative;background:color-mix(in srgb,var(--s0) 73.3%,transparent);backdrop-filter:blur(8px);padding:6px 10px;font-size:12px}
@@ -48,8 +48,8 @@ dialog form{display:grid;height:100%;gap:12px 18px;grid-template-columns:minmax(
 dialog .shot img{max-height:calc(92vh - 260px);cursor:crosshair}dialog i{cursor:pointer}
 .dr .tabs{justify-content:flex-start}#abPick{display:grid;grid-template-columns:1fr 1fr;border-radius:10px}#abPick button{text-align:left;font-size:12px}
 #tech button{min-width:34px;padding:5px 10px}#tech span{align-self:center;width:62px;color:var(--mut);font-size:12px}#tech b{display:block;margin:8px 0 5px;color:var(--ac)}
-textarea{resize:vertical;min-height:100px;flex:none;line-height:1.6}[value=ok]{background:linear-gradient(135deg,var(--ac),var(--ac2));border:0;font-weight:700}
-:root{--h:38px;--r:12px;--g:linear-gradient(135deg,var(--ac),var(--ac2))}
+textarea{resize:vertical;min-height:100px;flex:none;line-height:1.6}[value=ok]{background:var(--g);border:0;font-weight:700}
+:root{--h:38px;--r:12px;--g:linear-gradient(135deg,var(--ac),var(--ac2)) border-box}
 body{background:radial-gradient(700px 480px at 55% 50%,color-mix(in srgb,var(--ac) 18.8%,transparent),transparent),radial-gradient(500px 400px at 92% 0,color-mix(in srgb,var(--ac2) 13.3%,transparent),transparent),var(--bg)}
 button,select{height:var(--h);min-height:var(--h);border-radius:var(--r);padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;background:#ffffff0a;border-color:var(--edge)}
 [hidden]{display:none!important}button.on,[value=ok]{background:var(--g);border-color:transparent;color:var(--on);box-shadow:0 8px 22px color-mix(in srgb,var(--ac) 26.7%,transparent)}

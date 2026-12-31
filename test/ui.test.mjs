@@ -362,3 +362,27 @@ test('les trois vignettes suivent le thème et reviennent aux couleurs d’origi
   }
   assert.deepEqual(errors, []);
 });
+test('charges et rebonds ne sont proposés que pour les flèches de Sova', async () => {
+  const numbers = () => page.locator('#tech span').count(), pick = name => page.click(`#abPick button:has-text("${name}")`);
+  await page.evaluate(() => { agents.find(a => a.displayName === 'Sova').abilities.push({ slot: 'Grenade', displayName: 'Drone', displayIcon: '' }); });
+  await page.click('#add'); await click(350, 500); await click(600, 600); await pick('Électroflèche'); assert.equal(await numbers(), 2);
+  await page.locator('#tech .tabs').first().getByText('2', { exact: true }).click(); await page.click('#tech .moves button:has-text("Crouch")'); assert.equal(await page.inputValue('#fDesc'), 'Crouch - 2 charges');
+  await pick('Drone'); assert.equal(await numbers(), 0); assert.equal(await page.inputValue('#fDesc'), 'Crouch'); // les charges choisies avant ne restent pas
+  await pick('Flèche'); assert.equal(await numbers(), 2); await page.keyboard.press('Escape'); await page.waitForFunction(() => !draft);
+  await page.click('#agCard button'); await page.click('#grid button:has-text("Brimstone")'); await click(350, 500); await click(600, 600); await pick('Incendiaire'); assert.equal(await numbers(), 0);
+  await page.click('#tech .moves button:has-text("JumpThrow")'); await page.click('[value=ok]'); await page.waitForFunction(() => window.saved);
+  const l = (await page.evaluate(() => saved)).at(-1); assert.deepEqual([l.agent, l.ab, l.desc], ['b', 'Ability1', 'JumpThrow']); assert.deepEqual(errors, []);
+});
+test('le dégradé des boutons actifs couvre leur bordure, sans trait sur les côtés', async () => {
+  await page.click('#add'); await page.evaluate(() => { document.querySelector('#fav').classList.add('on'); document.querySelector('#update').hidden = false; });
+  const bad = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => { const c = getComputedStyle(b); return c.backgroundImage.includes('gradient') && c.backgroundOrigin !== 'border-box'; }).map(b => b.id || b.textContent));
+  assert.deepEqual(bad, []); assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-view=end]')).backgroundOrigin), 'border-box');
+});
+test('changer de map garde l’agent affiché, aussi après un redémarrage', async () => {
+  await page.addInitScript(() => { const get = window.fetch; window.fetch = async u => { const r = await (await get(u)).json(); if (u.includes('maps')) r.data = [...r.data, { ...r.data[0], uuid: 'n', displayName: 'Haven' }]; return { json: async () => r }; }; });
+  await page.reload(); await page.waitForSelector('#map .mk');
+  const pick = async (kind, name) => { await page.click(`[data-pick-list=${kind}]`); await page.click(`#grid button:has-text("${name}")`); }, now = () => page.evaluate(() => map().displayName + ' ' + agent().displayName);
+  await pick('map', 'Haven'); assert.equal(await now(), 'Haven Sova'); await pick('agent', 'Brimstone');
+  await pick('map', 'Bind'); assert.equal(await now(), 'Bind Brimstone'); // Sova était le dernier agent choisi sur Bind
+  await page.reload(); await page.waitForFunction(() => maps && data && document.querySelector('#map .world')); assert.equal(await now(), 'Bind Brimstone'); assert.deepEqual(errors, []);
+});

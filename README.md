@@ -1,3 +1,5 @@
+<img src="src/logo.png" width="96" alt="">
+
 # Lineup Overlay
 
 Overlay Windows pour créer, trier et retrouver ses lineups Valorant en jeu.
