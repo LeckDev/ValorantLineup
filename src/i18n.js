@@ -43,9 +43,9 @@ const EN = {
   'Export terminé : {what} ({size} Mo).': 'Export complete: {what} ({size} MB).', '{what} introuvable{s} sur le disque.': '{what} not found on disk.',
   'Import terminé : {what} ajoutée{s}, {skipped} déjà présente{s2}.': 'Import complete: {what} added, {skipped} already present.',
   // Filtres
-  'Filtres de {agent}': '{agent} filters', '+ Ajouter': '+ Add', 'Nom du filtre': 'Filter name', 'Supprimer ce filtre': 'Delete this filter', 'Confirmer ({n})': 'Confirm ({n})',
+  'Filtres de {agent}': '{agent} filters', '+ Ajouter': '+ Add', 'Nom du filtre': 'Filter name', 'Supprimer ce filtre': 'Delete this filter', 'Confirmer': 'Confirm', 'Supprimer le filtre « {name} » ?': 'Delete the “{name}” filter?',
   'Un filtre range les lineups d’une compétence. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.': 'A filter groups the lineups of one ability. Renaming a filter keeps its lineups; keys follow the order shown.',
-  'Ce filtre existe déjà pour cette compétence.': 'This filter already exists for this ability.', '{n} lineup{s} n’auront plus de filtre. Clique encore pour confirmer.': '{n} lineup{s} will no longer have a filter. Click again to confirm.',
+  'Ce filtre existe déjà pour cette compétence.': 'This filter already exists for this ability.', '{n} lineups n’auront plus de filtre. Elles restent enregistrées.': '{n} lineups will no longer have a filter. They stay saved.', '1 lineup n’aura plus de filtre. Elle reste enregistrée.': '1 lineup will no longer have a filter. It stays saved.',
   // Raccourcis (keys.js)
   'En jeu': 'In game', 'Captures (mode création)': 'Captures (create mode)', 'Filtres (sur la map)': 'Filters (on the map)', 'Ouvrir ou masquer la map': 'Open or hide the map', 'Afficher ou masquer la vignette': 'Show or hide the card',
   'Vignette : position ↔ visée': 'Card: position ↔ aim', 'Vignette de la map, à filtrer': 'Map card, with filters', 'Screen de position': 'Position screen', 'Screen de visée': 'Aim screen', 'Screen du résultat': 'Result screen',

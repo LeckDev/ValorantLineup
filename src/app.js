@@ -267,12 +267,14 @@ function drawGoalBar() {
       b.disabled = !n && !on; b.dataset.goal = name; b.dataset.slot = a.slot; b.dataset.n = ++num;
       return b;
     }));
+    buttons.style.setProperty('--cols', buttons.children.length === 4 ? 2 : Math.min(buttons.children.length, 3));
     return row;
   }));
   const n = unsorted().length;
   $('#sort').hidden = !n;
   $('#sort').textContent = tr('Trier {n} lineup{s} sans intention', { n, s: n > 1 ? 's' : '' });
-  $('#goalEdit').textContent = num ? tr('Modifier les filtres') : tr('Créer des filtres pour {agent}', { agent: agent().displayName });
+  const edit = num ? tr('Modifier les filtres') : tr('Créer des filtres pour {agent}', { agent: agent().displayName });
+  $('#goalEdit').title = edit; $('#goalEdit').setAttribute('aria-label', edit);
 }
 // Tri rapide : un clic sur l'intention enregistre et passe à la lineup suivante
 let sorting = null;
@@ -281,18 +283,20 @@ function nextSort() {
   sorting.shift();
   if (l) open(l); else if (sorting.length) nextSort(); else close();
 }
+// L'intention est seulement affichée : elle se change avec « Modifier », ou pendant le tri rapide
 function drawGoalPick() {
-  const names = goalSet(cur.ab), box = $('#goalPick');
-  box.hidden = !names.length;
-  if (!names.length) return;
+  const names = goalSet(cur.ab), box = $('#goalPick'), now = names.find(g => g.name === cur.goal);
+  box.hidden = !(sorting ? names.length : now);
+  if (box.hidden) return;
   const h = document.createElement('h4');
   h.textContent = sorting ? tr('Intention · {n} après celle-ci', { n: sorting.length }) : tr('Intention');
+  if (!sorting) return box.replaceChildren(h, Object.assign(document.createElement('p'), { className: 'wide', textContent: now.label }));
   box.replaceChildren(h, ...names.map(({ name, label }) => goalButton(label, cur.goal === name, async () => {
-    if (cur.goal === name && !sorting) delete cur.goal; else cur.goal = name;
+    cur.goal = name;
     await api.save(data);
-    if (sorting) nextSort(); else drawGoalPick();
+    nextSort();
   })));
-  if (sorting) box.append(Object.assign(goalButton(tr('Passer'), false, nextSort), { className: 'wide' }));
+  box.append(Object.assign(goalButton(tr('Passer'), false, nextSort), { className: 'wide' }));
 }
 function reset() { pin = hover = null; draft = null; render(); }
 // En jeu, la lineup choisie s'affiche dans le panneau compact ; en mode création ou hors du jeu, dans la grande vue

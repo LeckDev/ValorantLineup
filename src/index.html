@@ -11,8 +11,9 @@
   <div id="abs"></div><button id="fav" title="Favoris">♥</button><span class="grow"></span><button id="add"></button><small>Création</small></div>
  <div class="head"><div class="card" id="mapCard"><button data-pick-list="map" title="Changer de map">⇄</button></div><div id="sub"></div>
   <div class="row seg"><button data-side="attaque">Attaque</button><button data-side="défense">Défense</button></div></div>
- <div class="tools"><div class="row seg"><button data-view="end">Arrivées</button><button data-view="start">Départs</button></div>
-  <div id="goalBar" class="tools" style="position:static;width:auto"></div><button id="sort" hidden></button><button id="goalEdit"></button></div>
+ <div class="tools"><div class="viewrow"><div class="row seg"><button data-view="end">Arrivées</button><button data-view="start">Départs</button></div>
+   <button id="goalEdit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg></button></div>
+  <div id="goalBar" class="tools" style="position:static;width:auto"></div><button id="sort" hidden></button></div>
  <div class="foot"><span id="hint"></span><button id="caps" hidden></button></div>
  <select id="mapSel" hidden></select><select id="agSel" hidden></select>
  <div id="news" class="glass" role="status" hidden><header><b>Mise à jour disponible</b><button id="newsClose" title="Fermer" aria-label="Fermer">✕</button></header>
@@ -45,6 +46,8 @@
 <dialog id="filters" class="box"><div class="row"><b id="fTitle"></b><button type="button" id="fClose" class="x">✕</button></div>
  <small>Un filtre range les lineups d’une compétence. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.</small>
  <p id="fError" class="err"></p><div id="fList"></div></dialog>
+<dialog id="sure" class="box" aria-labelledby="sureTitle"><b id="sureTitle"></b><p id="sureText"></p>
+ <div class="row"><button type="button" id="sureNo" autofocus>Annuler</button><button type="button" id="sureYes">Confirmer</button></div></dialog>
 <dialog id="options" class="box"><div class="row"><b>Options</b><button type="button" id="optClose" class="x">✕</button></div>
  <div class="row seg"><button type="button" data-opt="general">Général</button><button type="button" data-opt="keys">Raccourcis</button><button type="button" data-opt="backup">Sauvegarde</button></div>
  <div data-pane="general" class="pane">

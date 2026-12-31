@@ -1,5 +1,4 @@
 // Fenêtre des filtres (intentions) de l'agent affiché : créer, renommer, supprimer. Chaque changement est enregistré aussitôt
-let sureGoal = null;
 const goalUsers = (slot, name) => data.filter(l => l.agent === agent().uuid && l.ab === slot && l.goal === name);
 async function setGoals(slot, list) {
   goals = { ...goals, [agent().uuid]: { ...goals[agent().uuid], [slot]: list } };
@@ -30,11 +29,11 @@ function drawFilters(error = '') {
       };
       line.append(input);
       if (!g) return line;
-      const used = goalUsers(a.slot, g.name), id = a.slot + '|' + g.name;
-      del.type = 'button'; del.title = tr('Supprimer ce filtre'); del.textContent = sureGoal === id ? tr('Confirmer ({n})', { n: used.length }) : '✕';
+      const used = goalUsers(a.slot, g.name);
+      del.type = 'button'; del.title = tr('Supprimer ce filtre'); del.textContent = '✕';
       del.onclick = async () => {
-        if (used.length && sureGoal !== id) { sureGoal = id; return drawFilters(tr('{n} lineup{s} n’auront plus de filtre. Clique encore pour confirmer.', { n: used.length, s: used.length > 1 ? 's' : '' })); }
-        sureGoal = null;
+        // Un filtre vide se supprime tout de suite : il n'y a rien à perdre
+        if (used.length && !await confirmGoal(g.label, used.length)) return;
         used.forEach(l => { delete l.goal; });
         if (used.length) await api.save(data);
         await setGoals(a.slot, list.filter(o => o !== g));
@@ -50,6 +49,18 @@ function drawFilters(error = '') {
     return box;
   }));
 }
-$('#goalEdit').onclick = () => { sureGoal = null; drawFilters(); $('#filters').showModal(); };
+// Popup de confirmation : vrai seulement avec « Confirmer ». Échap annule
+function confirmGoal(name, n) {
+  $('#sureTitle').textContent = tr('Supprimer le filtre « {name} » ?', { name });
+  $('#sureText').textContent = n > 1 ? tr('{n} lineups n’auront plus de filtre. Elles restent enregistrées.', { n }) : tr('1 lineup n’aura plus de filtre. Elle reste enregistrée.');
+  return new Promise(done => {
+    let ok = false;
+    $('#sureYes').onclick = () => { ok = true; $('#sure').close(); };
+    $('#sureNo').onclick = () => $('#sure').close();
+    $('#sure').onclose = () => done(ok);
+    $('#sure').showModal();
+  });
+}
+$('#goalEdit').onclick = () => { drawFilters(); $('#filters').showModal(); };
 $('#fClose').onclick = () => $('#filters').close();
 $('#filters').onclose = () => { if (S.goal && !goalsFor(S.goal.ab).includes(S.goal.name)) S.goal = null; reset(); };

@@ -280,11 +280,13 @@ test('un filtre se crée, se renomme et se supprime pour n’importe quel agent'
   await page.keyboard.press('Digit4'); assert.equal(await page.evaluate(() => list().length), 2); assert.equal(await page.evaluate(() => window.saved), undefined); // renommer ne touche pas aux lineups
   // Supprimer un filtre utilisé demande confirmation et garde les lineups
   await page.click('#goalEdit'); const del = page.locator('#fList [data-slot=Ability2] .frow button').first();
-  await del.click(); assert.match(await page.innerText('#fError'), /2 lineups/); assert.equal(await page.evaluate(() => window.saved), undefined);
-  await del.click(); await page.waitForFunction(() => window.saved && window.settings.goals && goalsFor('Ability2').length === 1); await close();
+  const kept = async () => { await page.waitForFunction(() => !document.querySelector('#sure').open); await page.waitForTimeout(50); assert.ok(await visible('#filters')); assert.equal(await page.evaluate(() => window.saved), undefined); assert.equal(await page.evaluate(() => goalsFor('Ability2').length), 2); };
+  await del.click(); assert.match(await page.innerText('#sure'), /Scan[^]*2 lineups/); await page.click('#sureNo'); await kept();
+  await del.click(); await page.keyboard.press('Enter'); await kept(); await del.click(); await page.keyboard.press('Escape'); await kept(); // Entrée et Échap annulent
+  await del.click(); await page.click('#sureYes'); await page.waitForFunction(() => window.saved && window.settings.goals && goalsFor('Ability2').length === 1); await close();
   assert.equal(await page.evaluate(() => saved.length), 6); assert.ok(await page.evaluate(() => saved.every(l => !l.goal))); assert.equal(await page.evaluate(() => S.goal), null);
   // Un agent sans filtre d'origine
-  await page.click('#agCard button'); await page.click('#grid button:has-text("Brimstone")'); assert.match(await page.innerText('#goalEdit'), /Brimstone/);
+  await page.click('#agCard button'); await page.click('#grid button:has-text("Brimstone")'); assert.match(await page.getAttribute('#goalEdit', 'title'), /Brimstone/);
   await page.click('#goalEdit'); await page.click('#fList section button'); await page.keyboard.type('Molly'); await page.keyboard.press('Enter'); await page.waitForFunction(() => goalsFor('Ability1').length);
   await page.click('#fList section > button'); await page.keyboard.type('molly'); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('#fError').textContent);
   await page.click('#fList section > button'); await page.keyboard.type('Flank'); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#filters').open);
@@ -388,4 +390,11 @@ test('changer de map garde l’agent affiché, aussi après un redémarrage', as
   await pick('map', 'Haven'); assert.equal(await now(), 'Haven Sova'); await pick('agent', 'Brimstone');
   await pick('map', 'Bind'); assert.equal(await now(), 'Bind Brimstone'); // Sova était le dernier agent choisi sur Bind
   await page.reload(); await page.waitForFunction(() => maps && data && document.querySelector('#map .world')); assert.equal(await now(), 'Bind Brimstone'); assert.deepEqual(errors, []);
+});
+test('la visualisation affiche l’intention sans pouvoir la changer, « Modifier » le permet', async () => {
+  await page.evaluate(() => { data.find(l => l.id === 2).goal = 'Info'; open(data.find(l => l.id === 2)); });
+  assert.match(await page.innerText('#goalPick'), /Info/); assert.equal(await count('#goalPick button'), 0);
+  await page.evaluate(() => open(data.find(l => l.id === 3))); assert.ok(!await visible('#goalPick')); // sans intention : rien
+  await page.click('#edit'); await page.click('#goalForm button:has-text("Info")'); await page.click('[value=ok]'); await page.waitForFunction(() => window.saved);
+  assert.equal((await page.evaluate(() => saved)).find(l => l.id === 3).goal, 'Info'); assert.deepEqual(errors, []);
 });
