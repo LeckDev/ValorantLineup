@@ -106,10 +106,13 @@ test('les agents sans intention n’affichent aucun filtre', async () => {
   await page.click('#agCard button'); await page.click('#grid button:has-text("Brimstone")');
   assert.equal(await count('#goalBar button'), 0); assert.ok(!await visible('#sort'));
 });
-test('le bouton de mise à jour apparaît quand une version est prête', async () => {
-  assert.ok(!await visible('#update'));
-  await page.evaluate(() => updateReady('9.9.9')); await page.click('#update');
-  assert.ok(await page.evaluate(() => installed)); assert.deepEqual(errors, []);
+test('la popup de mise à jour s’installe ou se ferme, sans bloquer la map ni revenir', async () => {
+  assert.ok(!await visible('#news')); const ready = v => page.evaluate(v => updateReady(v), v);
+  await ready('9.9.9'); assert.match(await page.innerText('#newsText'), /9\.9\.9/);
+  await hover(650, 300); assert.equal(await count('#map polyline'), 3); await page.click('#newsGo'); assert.ok(await page.evaluate(() => installed));
+  await page.click('#newsClose'); assert.ok(!await visible('#news'));
+  await ready('9.9.9'); assert.ok(!await visible('#news')); await page.reload(); await page.waitForSelector('#map .mk');
+  await ready('9.9.9'); assert.ok(!await visible('#news')); await ready('9.9.10'); assert.ok(await visible('#news')); assert.deepEqual(errors, []);
 });
 test('exporter et importer affichent leur résultat ou leur erreur', async () => {
   await page.click('#opts'); await page.click('[data-opt=backup]');
@@ -374,7 +377,7 @@ test('charges et rebonds ne sont proposés que pour les flèches de Sova', async
   const l = (await page.evaluate(() => saved)).at(-1); assert.deepEqual([l.agent, l.ab, l.desc], ['b', 'Ability1', 'JumpThrow']); assert.deepEqual(errors, []);
 });
 test('le dégradé des boutons actifs couvre leur bordure, sans trait sur les côtés', async () => {
-  await page.click('#add'); await page.evaluate(() => { document.querySelector('#fav').classList.add('on'); document.querySelector('#update').hidden = false; });
+  await page.click('#add'); await page.evaluate(() => { document.querySelector('#fav').classList.add('on'); document.querySelector('#news').hidden = false; });
   const bad = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => { const c = getComputedStyle(b); return c.backgroundImage.includes('gradient') && c.backgroundOrigin !== 'border-box'; }).map(b => b.id || b.textContent));
   assert.deepEqual(bad, []); assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-view=end]')).backgroundOrigin), 'border-box');
 });

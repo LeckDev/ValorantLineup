@@ -6,7 +6,7 @@ Overlay Windows pour créer, trier et retrouver ses lineups Valorant en jeu.
 
 **[Télécharger la dernière version](https://github.com/LeckDev/ValorantLineup/releases/latest)** (`LineupOverlay-Setup.exe`)
 
-L'installateur n'est pas signé : si SmartScreen s'affiche, clique sur « Informations complémentaires » puis « Exécuter quand même ». Ensuite, l'application se met à jour seule : un bouton « Mettre à jour » apparaît quand une version est prête.
+L'installateur n'est pas signé : si SmartScreen s'affiche, clique sur « Informations complémentaires » puis « Exécuter quand même ». Ensuite, une popup s’affiche quand une nouvelle version est prête : elle s’installe seulement si tu cliques sur « Mettre à jour ».
 
 ## Utilisation
 

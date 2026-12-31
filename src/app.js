@@ -687,9 +687,14 @@ $('#caps').onclick = async () => {
   await api.clearCaptures();
 };
 $('#dlg').onkeydown = e => { if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); $('#dlg form').requestSubmit($('#dlg [value=ok]')); } };
-// Une nouvelle version a été téléchargée en arrière-plan : le bouton redémarre l'application dessus
-api.onUpdate(version => { $('#update').hidden = false; $('#update').title = tr('Installer la version {version} et redémarrer', { version }); });
-$('#update').onclick = () => api.installUpdate();
+// Une nouvelle version a été téléchargée en arrière-plan : une popup l'annonce, sans bloquer la map.
+// Fermée, elle revient au prochain lancement ; rien ne s'installe sans son bouton
+api.onUpdate(version => {
+  $('#newsText').textContent = tr('La version {version} est prête. L’application redémarre pour l’installer.', { version });
+  $('#news').hidden = sessionStorage.getItem('news') === version;
+  $('#newsClose').onclick = () => { $('#news').hidden = true; sessionStorage.setItem('news', version); };
+});
+$('#newsGo').onclick = () => api.installUpdate();
 // Export et import peuvent durer : le bouton indique que c'est en cours, puis le résultat s'affiche
 // Erreur venue de main.js, sans le préfixe ajouté par Electron
 const cause = e => tr(e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, ''));

@@ -241,11 +241,15 @@ app.whenReady().then(() => {
   altWatcher = setInterval(watchAlt, 20);
   win.webContents.once('did-finish-load', checkUpdates);
 });
-// Mises à jour : téléchargées depuis les Releases GitHub, installées sur demande ou à la fermeture
+// Mises à jour : téléchargées depuis les Releases GitHub, installées seulement avec le bouton de la popup
 function checkUpdates() {
   if (!app.isPackaged) return;
   const { autoUpdater } = require('electron-updater');
-  autoUpdater.on('update-downloaded', info => { if (!win.isDestroyed()) win.webContents.send('update', info.version); });
+  autoUpdater.autoInstallOnAppQuit = false; // sinon la version s'installerait à la fermeture, sans accord
+  let ready; // renvoyée quand la page se recharge, par exemple au changement de langue
+  const tell = () => { if (ready && !win.isDestroyed()) win.webContents.send('update', ready); };
+  autoUpdater.on('update-downloaded', info => { ready = info.version; tell(); });
+  win.webContents.on('did-finish-load', tell);
   autoUpdater.on('error', e => console.error('Mise à jour :', e.message));
   ipcMain.on('installUpdate', () => autoUpdater.quitAndInstall(true, true));
   const check = () => autoUpdater.checkForUpdates().catch(() => {}); // hors ligne : on réessaiera

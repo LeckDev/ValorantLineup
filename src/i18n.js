@@ -2,7 +2,7 @@
 // Les lineups gardent leurs valeurs d'origine (« attaque », « Anti-trap »…) quelle que soit la langue.
 const EN = {
   // Accueil
-  'Retour (Échap)': 'Back (Esc)', '← Retour': '← Back', 'Mettre à jour': 'Update', 'Options': 'Options', 'Quitter': 'Quit', 'Masquer ({key})': 'Hide ({key})',
+  'Retour (Échap)': 'Back (Esc)', '← Retour': '← Back', 'Mettre à jour': 'Update', 'Fermer': 'Close', 'Mise à jour disponible': 'Update available', 'La version {version} est prête. L’application redémarre pour l’installer.': 'Version {version} is ready. The app restarts to install it.', 'Options': 'Options', 'Quitter': 'Quit', 'Masquer ({key})': 'Hide ({key})',
   'Changer d’agent': 'Change agent', 'Changer de map': 'Change map', 'Favoris': 'Favorites', 'Création': 'Create',
   'Attaque': 'Attack', 'Défense': 'Defense', 'Arrivées': 'Targets', 'Départs': 'Positions', 'Toutes les compétences': 'All abilities',
   'Modifier les filtres': 'Edit filters', 'Créer des filtres pour {agent}': 'Create filters for {agent}',
@@ -12,7 +12,7 @@ const EN = {
   'Aucune lineup pour ces filtres': 'No lineups match these filters', 'Mode création activé': 'Create mode on', 'Mode création désactivé': 'Create mode off',
   'Choisir une map': 'Choose a map', 'Choisir un agent': 'Choose an agent', 'Chargement impossible : {error}': 'Loading failed: {error}',
   '📷 {n} lineup(s) capturée(s) · Vider': '📷 {n} captured lineup(s) · Clear', 'Confirmer : supprimer {n} capture(s)': 'Confirm: delete {n} capture(s)',
-  'Installer la version {version} et redémarrer': 'Install version {version} and restart',
+  
   // Lineup
   'Vidéo': 'Video', 'Image': 'Image', 'Modifier': 'Edit', 'Supprimer': 'Delete', 'Confirmer la suppression': 'Confirm deletion', 'Position': 'Position', 'Résultat': 'Result', 'Visée': 'Aim',
   '{name} : agrandir / réduire': '{name}: zoom in / out', '★ Retirer des favoris': '★ Remove from favorites', '☆ Ajouter aux favoris': '☆ Add to favorites',
