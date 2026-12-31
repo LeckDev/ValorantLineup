@@ -31,17 +31,18 @@ const GOALS = {
   'f94c3b30-42be-e959-889c-5aa313dba261': { Ability2: MOLLY }, // Raze : Paint Shells
   'dade69b4-4f5a-8528-247b-219e5a1facd6': { Ability2: INFO } // Fade : Haunt
 };
-let goals = {}, colors = {}; // réglages : goals = { agent: { sort: [{ name, label }] } }, voir filters.js
+let goals = {}, colors = {}; // réglages : goals = { agent: { 'sort|côté': [{ name, label }] } }, voir filters.js
 // Texte affiché quand il diffère de la valeur enregistrée dans les lineups
 const GOAL_LABELS = { 'Anti-trap': 'Utility', 'Anti-rush': 'Damage' };
 const asGoal = name => ({ name, label: GOAL_LABELS[name] || name });
-// Filtres d'un sort. Une intention présente dans les lineups mais inconnue ici (import) est ajoutée à la suite
-function goalSet(slot) {
-  const own = goals[agent().uuid]?.[slot] || (GOALS[agent().uuid]?.[slot] || []).map(asGoal);
-  const used = new Set(data.filter(l => l.agent === agent().uuid && l.ab === slot && l.goal).map(l => l.goal));
+// Filtres d'un sort pour un côté. Une intention présente dans les lineups mais inconnue ici (import) est ajoutée à la suite.
+// Jusqu'à la 1.4.4, la liste était rangée sous le sort seul : elle sert aux deux côtés tant qu'ils n'ont pas la leur
+function goalSet(slot, side = S.side) {
+  const mine = goals[agent().uuid], own = mine?.[slot + '|' + side] || mine?.[slot] || (GOALS[agent().uuid]?.[slot] || []).map(asGoal);
+  const used = new Set(data.filter(l => l.agent === agent().uuid && l.ab === slot && l.side === side && l.goal).map(l => l.goal));
   return [...own, ...[...used].filter(name => !own.some(g => g.name === name)).map(asGoal)];
 }
-const goalsFor = slot => goalSet(slot).map(g => g.name);
+const goalsFor = (slot, side) => goalSet(slot, side).map(g => g.name);
 const goalLabel = (slot, name) => goalSet(slot).find(g => g.name === name)?.label || name;
 const pool = () => data.filter(l => l.map === map().uuid && l.agent === agent().uuid && l.side === S.side);
 // Une intention remplace le filtre de compétences : elle désigne déjà le sort
@@ -285,7 +286,7 @@ function nextSort() {
 }
 // L'intention est seulement affichée : elle se change avec « Modifier », ou pendant le tri rapide
 function drawGoalPick() {
-  const names = goalSet(cur.ab), box = $('#goalPick'), now = names.find(g => g.name === cur.goal);
+  const names = goalSet(cur.ab, cur.side), box = $('#goalPick'), now = names.find(g => g.name === cur.goal);
   box.hidden = !(sorting ? names.length : now);
   if (box.hidden) return;
   const h = document.createElement('h4');
@@ -440,7 +441,7 @@ function drawChoices() {
     const img = new Image(); img.src = a.displayIcon; b.append(img, a.displayName);
     return b;
   }));
-  const names = goalSet($('#fAb').value), title = document.createElement('h4');
+  const names = goalSet($('#fAb').value, $('#fSide').value), title = document.createElement('h4');
   title.textContent = tr('Intention');
   $('#goalForm').hidden = !names.length;
   $('#goalForm').replaceChildren(title, ...names.map(({ name, label }) => goalButton(label, draft.goal === name, () => { draft.goal = draft.goal === name ? undefined : name; drawChoices(); })));
@@ -457,6 +458,7 @@ function drawChoices() {
       Object.assign(row(...MOVES.map(m => choice(tr(m), t.moves.includes(m), () => t.moves = t.moves.includes(m) ? t.moves.filter(x => x !== m) : [...t.moves, m]))), { className: 'tabs moves' })];
   }));
 }
+$('#fSide').onchange = drawChoices; // les filtres dépendent du côté
 $('#fShots').onchange = () => { syncDesc(); drawChoices(); };
 $('#dlg form').onsubmit = e => {
   if (e.submitter?.value === 'ok' && !$('#fAb').value) {
@@ -538,7 +540,7 @@ $('#dlg').onclose = async () => {
     const l = { map: map().uuid, agent: agent().uuid, side: S.side, ...draft,
       id: draft.id || Date.now(), ab: $('#fAb').value, desc: $('#fDesc').value, side: $('#fSide').value, shots: +$('#fShots').value };
     S.side = l.side;
-    if (!goalsFor(l.ab).includes(l.goal)) delete l.goal;
+    if (!goalsFor(l.ab, l.side).includes(l.goal)) delete l.goal;
     // La lineup enregistrée doit rester visible
     if (S.goal && (l.ab !== S.goal.ab || l.goal !== S.goal.name)) S.goal = null;
     l.techs = l.techs.slice(0, l.shots); delete l.auto; delete l.tech;
@@ -560,7 +562,7 @@ $$('[data-pick]').forEach(b => b.onclick = async () => {
   if (b.dataset.pick === 'image') addImage(url);
   else { draft.video = url; b.classList.add('on'); }
 });
-$$('[data-side]').forEach(b => b.onclick = () => { S.side = b.dataset.side; $('#map').setAttribute('viewBox', '0 0 1024 1024'); reset(); });
+$$('[data-side]').forEach(b => b.onclick = () => { S.side = b.dataset.side; if (S.goal && !goalsFor(S.goal.ab).includes(S.goal.name)) S.goal = null; $('#map').setAttribute('viewBox', '0 0 1024 1024'); reset(); });
 $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; show(); });
 $$('[data-view]').forEach(b => b.onclick = () => { S.view = prefs.view = b.dataset.view; remember(); reset(); });
 $('#sort').onclick = () => { sorting = unsorted().map(l => l.id); nextSort(); };
@@ -691,36 +693,72 @@ $('#caps').onclick = async () => {
   await api.clearCaptures();
 };
 $('#dlg').onkeydown = e => { if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); $('#dlg form').requestSubmit($('#dlg [value=ok]')); } };
-// Une nouvelle version a été téléchargée en arrière-plan : une popup l'annonce, sans bloquer la map.
-// Fermée, elle revient au prochain lancement ; rien ne s'installe sans son bouton
+// Barre de progression : largeur et texte « 45 % · 54 / 120 Mo »
+function drawBar(bar, text, label, done, total) {
+  const percent = total ? Math.min(100, Math.floor(done / total * 100)) : 0, mo = n => Math.round(n / 1e6);
+  $(bar).hidden = false; $(bar).setAttribute('aria-valuenow', percent); $(bar + ' span').style.width = percent + '%';
+  $(text).textContent = total ? `${label} ${percent} % · ${mo(done)} / ${mo(total)} ${tr('Mo')}` : label;
+}
+api.onProgress((kind, done, total) => {
+  if (kind === 'update') drawBar('#newsBar', '#newsText', tr('Téléchargement…'), done, total);
+  else if (moving) drawBar('#shareBar', '#shareText', tr(kind === 'export' ? 'Export…' : 'Import…'), done, total);
+});
+// Une nouvelle version existe : une popup l'annonce, sans bloquer la map. Rien ne se télécharge ni ne s'installe sans son bouton.
+// Fermée, elle revient au prochain lancement
+let updating = false, moving = false; // téléchargement de la mise à jour, export ou import en cours
 api.onUpdate(version => {
-  $('#newsText').textContent = tr('La version {version} est prête. L’application redémarre pour l’installer.', { version });
+  if (updating) return;
+  $('#newsText').textContent = tr('La version {version} est prête à être téléchargée. L’application redémarre ensuite toute seule.', { version });
   $('#news').hidden = sessionStorage.getItem('news') === version;
   $('#newsClose').onclick = () => { $('#news').hidden = true; sessionStorage.setItem('news', version); };
 });
-$('#newsGo').onclick = () => api.installUpdate();
+$('#newsGo').onclick = async () => {
+  const lock = on => { updating = on; $('#newsGo').hidden = $('#newsClose').hidden = on; };
+  lock(true); drawBar('#newsBar', '#newsText', tr('Téléchargement…'), 0, 0);
+  try { await api.downloadUpdate(); }
+  catch { lock(false); $('#newsBar').hidden = true; $('#newsText').textContent = tr('Téléchargement impossible. Vérifie ta connexion, puis réessaie.'); return; }
+  drawBar('#newsBar', '#newsText', '', 1, 1);
+  // Le redémarrage n'interrompt ni une lineup en cours de création ni un export
+  while (draft || moving || $('#sure').open) { $('#newsText').textContent = tr('Mise à jour prête. L’application redémarrera quand tu auras fini ce que tu fais.'); await new Promise(r => setTimeout(r, 300)); }
+  $('#newsText').textContent = tr('Installation… L’application redémarre.');
+  api.installUpdate();
+};
 // Export et import peuvent durer : le bouton indique que c'est en cours, puis le résultat s'affiche
 // Erreur venue de main.js, sans le préfixe ajouté par Electron
 const cause = e => tr(e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, ''));
+// Popup de l'app, à la place des fenêtres Windows. 'sure' demande Annuler ou Confirmer et rend vrai seulement avec Confirmer ;
+// 'info' et 'error' n'ont que OK. Échap ferme
+function popup(title, text, kind = 'info') {
+  $('#sureTitle').textContent = title; $('#sureText').textContent = text;
+  $('#sure').dataset.kind = kind; $('#sureNo').hidden = kind !== 'sure'; $('#sureYes').textContent = kind === 'sure' ? tr('Confirmer') : 'OK';
+  return new Promise(done => {
+    let ok = false;
+    $('#sureYes').onclick = () => { ok = true; $('#sure').close(); };
+    $('#sureNo').onclick = () => $('#sure').close();
+    $('#sure').onclose = () => done(ok);
+    $('#sure').showModal();
+  });
+}
+// `run` rend [titre, texte] à afficher, ou rien si l'utilisateur a annulé
 async function transfer(button, busy, failed, run) {
   const label = button.textContent;
-  const all = [$('#exp'), $('#imp'), $('#bRestore')]; all.forEach(b => b.disabled = true); button.textContent = busy;
+  const all = [$('#exp'), $('#imp'), $('#bRestore')]; all.forEach(b => b.disabled = true); button.textContent = busy; moving = true;
   let message;
   try { message = await run(); }
-  catch (e) { message = `${failed} : ${cause(e)}`; }
-  button.textContent = label; all.forEach(b => b.disabled = false);
-  if (message) alert(message);
+  catch (e) { message = [failed, cause(e), 'error']; }
+  button.textContent = label; all.forEach(b => b.disabled = false); moving = false; $('#shareBar').hidden = true; $('#shareText').textContent = '';
+  if (message) popup(...message);
 }
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 $('#exp').onclick = () => transfer($('#exp'), tr('Export…'), tr('Export impossible'), async () => {
   const r = await api.exportAll(data);
-  return r && tr('Export terminé : {what} ({size} Mo).', { what: plural(r.count, 'lineup'), size: Math.max(1, Math.round(r.size / 1e6)) }) + (r.missing ? '\n' + tr('{what} introuvable{s} sur le disque.', { what: plural(r.missing, 'image'), s: r.missing > 1 ? 's' : '' }) : '');
+  return r && [tr('Export terminé'), tr('{what} dans le fichier ({size} Mo).', { what: plural(r.count, 'lineup'), size: Math.max(1, Math.round(r.size / 1e6)) }) + (r.missing ? '\n' + tr('{what} introuvable{s} sur le disque.', { what: plural(r.missing, 'image'), s: r.missing > 1 ? 's' : '' }) : '')];
 });
 $('#imp').onclick = () => transfer($('#imp'), tr('Import…'), tr('Import impossible'), async () => {
   const r = await api.importAll();
   if (!r) return;
   if (r.added) { adopt(r.all); draft = null; $('#options').close(); close(); }
-  return tr('Import terminé : {what} ajoutée{s}, {skipped} déjà présente{s2}.', { what: plural(r.added, 'lineup'), s: r.added > 1 ? 's' : '', skipped: r.skipped, s2: r.skipped > 1 ? 's' : '' });
+  return [tr('Import terminé'), tr('{what} ajoutée{s}, {skipped} déjà présente{s2}.', { what: plural(r.added, 'lineup'), s: r.added > 1 ? 's' : '', skipped: r.skipped, s2: r.skipped > 1 ? 's' : '' })];
 });
 $('#agSel').onchange = () => { restore(); reset(); };
 $('#back').onclick = close;

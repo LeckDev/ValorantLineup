@@ -241,16 +241,27 @@ app.whenReady().then(() => {
   altWatcher = setInterval(watchAlt, 20);
   win.webContents.once('did-finish-load', checkUpdates);
 });
-// Mises à jour : téléchargées depuis les Releases GitHub, installées seulement avec le bouton de la popup
+// Avancement d'un travail long ('update', 'export' ou 'import'), envoyé à l'interface dix fois par seconde au plus
+function progress(kind) {
+  let last = 0;
+  return (done, total) => {
+    if (win.isDestroyed() || (done < total && Date.now() - last < 100)) return;
+    last = Date.now(); win.webContents.send('progress', kind, done, total);
+  };
+}
+// Mises à jour : annoncées par une popup, puis téléchargées depuis les Releases GitHub et installées seulement avec son bouton
 function checkUpdates() {
   if (!app.isPackaged) return;
   const { autoUpdater } = require('electron-updater');
-  autoUpdater.autoInstallOnAppQuit = false; // sinon la version s'installerait à la fermeture, sans accord
+  autoUpdater.autoDownload = autoUpdater.autoInstallOnAppQuit = false; // rien sans accord, pas même à la fermeture
   let ready; // renvoyée quand la page se recharge, par exemple au changement de langue
   const tell = () => { if (ready && !win.isDestroyed()) win.webContents.send('update', ready); };
-  autoUpdater.on('update-downloaded', info => { ready = info.version; tell(); });
+  autoUpdater.on('update-available', info => { ready = info.version; tell(); });
   win.webContents.on('did-finish-load', tell);
   autoUpdater.on('error', e => console.error('Mise à jour :', e.message));
+  const report = progress('update');
+  autoUpdater.on('download-progress', p => report(p.transferred, p.total));
+  ipcMain.handle('downloadUpdate', async () => { await autoUpdater.downloadUpdate(); });
   ipcMain.on('installUpdate', () => autoUpdater.quitAndInstall(true, true));
   const check = () => autoUpdater.checkForUpdates().catch(() => {}); // hors ligne : on réessaiera
   check();
@@ -386,12 +397,12 @@ const share = require('./share');
 const filters = [{ name: 'Lineups', extensions: ['lineups'] }];
 ipcMain.handle('export', async (_, data) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: 'mes-lineups.lineups', filters });
-  return r.canceled ? null : share.exportTo(r.filePath, data);
+  return r.canceled ? null : share.exportTo(r.filePath, data, progress('export'));
 });
 ipcMain.handle('import', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters });
   if (r.canceled) return null;
-  const { added, skipped, undo } = await share.importFrom(r.filePaths[0], path.join(dir(), 'media'), readDb().map(l => l.id));
+  const { added, skipped, undo } = await share.importFrom(r.filePaths[0], path.join(dir(), 'media'), readDb().map(l => l.id), progress('import'));
   try {
     // Relu après l'extraction : une lineup enregistrée entre-temps est gardée. Les lineups existantes ne changent jamais
     const all = [...readDb(), ...added];

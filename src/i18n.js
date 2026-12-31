@@ -2,7 +2,9 @@
 // Les lineups gardent leurs valeurs d'origine (« attaque », « Anti-trap »…) quelle que soit la langue.
 const EN = {
   // Accueil
-  'Retour (Échap)': 'Back (Esc)', '← Retour': '← Back', 'Mettre à jour': 'Update', 'Fermer': 'Close', 'Mise à jour disponible': 'Update available', 'La version {version} est prête. L’application redémarre pour l’installer.': 'Version {version} is ready. The app restarts to install it.', 'Options': 'Options', 'Quitter': 'Quit', 'Masquer ({key})': 'Hide ({key})',
+  'Retour (Échap)': 'Back (Esc)', '← Retour': '← Back', 'Mettre à jour': 'Update', 'Fermer': 'Close', 'Mise à jour disponible': 'Update available', 'La version {version} est prête à être téléchargée. L’application redémarre ensuite toute seule.': 'Version {version} is ready to download. The app then restarts by itself.',
+  'Téléchargement': 'Download', 'Téléchargement…': 'Downloading…', 'Mo': 'MB', 'Téléchargement impossible. Vérifie ta connexion, puis réessaie.': 'Download failed. Check your connection, then try again.',
+  'Mise à jour prête. L’application redémarrera quand tu auras fini ce que tu fais.': 'Update ready. The app will restart once you finish what you are doing.', 'Installation… L’application redémarre.': 'Installing… The app is restarting.', 'Options': 'Options', 'Quitter': 'Quit', 'Masquer ({key})': 'Hide ({key})',
   'Changer d’agent': 'Change agent', 'Changer de map': 'Change map', 'Favoris': 'Favorites', 'Création': 'Create',
   'Attaque': 'Attack', 'Défense': 'Defense', 'Arrivées': 'Targets', 'Départs': 'Positions', 'Toutes les compétences': 'All abilities',
   'Modifier les filtres': 'Edit filters', 'Créer des filtres pour {agent}': 'Create filters for {agent}',
@@ -38,13 +40,13 @@ const EN = {
   'Aucun dossier choisi : tes images ne sont pas sauvegardées.': 'No folder chosen: your images are not backed up.', 'Liste et images copiées dans : {dir}': 'List and images copied to: {dir}',
   'Copie en cours…': 'Copying…', 'Dernière sauvegarde impossible : {error}': 'Last backup failed: {error}', 'Aucune sauvegarde pour l’instant': 'No backups yet',
   'Restaurer': 'Restore', 'Confirmer : remplacer mes lineups': 'Confirm: replace my lineups', 'ce PC': 'this PC', 'dossier': 'folder',
-  'Restauration terminée : {what}.': 'Restore complete: {what}.', 'Restauration impossible': 'Restore failed', 'Sauvegarde impossible': 'Backup failed',
+  'Restauration terminée': 'Restore complete', '{what} dans ta liste.': '{what} in your list.', 'Restauration impossible': 'Restore failed', 'Sauvegarde impossible': 'Backup failed',
   'Partage': 'Sharing', 'Importer': 'Import', 'Exporter': 'Export', 'Export…': 'Exporting…', 'Import…': 'Importing…', 'Export impossible': 'Export failed', 'Import impossible': 'Import failed',
-  'Export terminé : {what} ({size} Mo).': 'Export complete: {what} ({size} MB).', '{what} introuvable{s} sur le disque.': '{what} not found on disk.',
-  'Import terminé : {what} ajoutée{s}, {skipped} déjà présente{s2}.': 'Import complete: {what} added, {skipped} already present.',
+  'Export terminé': 'Export complete', '{what} dans le fichier ({size} Mo).': '{what} in the file ({size} MB).', '{what} introuvable{s} sur le disque.': '{what} not found on disk.',
+  'Import terminé': 'Import complete', '{what} ajoutée{s}, {skipped} déjà présente{s2}.': '{what} added, {skipped} already present.',
   // Filtres
-  'Filtres de {agent}': '{agent} filters', '+ Ajouter': '+ Add', 'Nom du filtre': 'Filter name', 'Supprimer ce filtre': 'Delete this filter', 'Confirmer': 'Confirm', 'Supprimer le filtre « {name} » ?': 'Delete the “{name}” filter?',
-  'Un filtre range les lineups d’une compétence. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.': 'A filter groups the lineups of one ability. Renaming a filter keeps its lineups; keys follow the order shown.',
+  'Filtres de {agent}': '{agent} filters', '+ Ajouter': '+ Add', 'Nom du filtre': 'Filter name', 'Supprimer ce filtre': 'Delete this filter', 'Confirmer': 'Confirm', 'Supprimer le filtre « {name} » en attaque ?': 'Delete the “{name}” filter on attack?', 'Supprimer le filtre « {name} » en défense ?': 'Delete the “{name}” filter on defense?',
+  'Chaque côté a ses propres filtres : les changer en attaque ne touche pas la défense. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.': 'Each side has its own filters: changing them on attack leaves defense alone. Renaming a filter keeps its lineups; keys follow the order shown.',
   'Ce filtre existe déjà pour cette compétence.': 'This filter already exists for this ability.', '{n} lineups n’auront plus de filtre. Elles restent enregistrées.': '{n} lineups will no longer have a filter. They stay saved.', '1 lineup n’aura plus de filtre. Elle reste enregistrée.': '1 lineup will no longer have a filter. It stays saved.',
   // Raccourcis (keys.js)
   'En jeu': 'In game', 'Captures (mode création)': 'Captures (create mode)', 'Filtres (sur la map)': 'Filters (on the map)', 'Ouvrir ou masquer la map': 'Open or hide the map', 'Afficher ou masquer la vignette': 'Show or hide the card',

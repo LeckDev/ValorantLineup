@@ -30,12 +30,13 @@ beforeEach(async () => {
   page = await (await browser.newContext({ viewport: { width: 1400, height: 860 } })).newPage();
   errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', d => { errors.push('fenêtre Windows : ' + d.message()); d.accept(); }); // l'app a sa propre popup
   await page.route('https://**', r => r.abort());
   await page.addInitScript(({ maps, agents, lineups, SOVA }) => {
     window.api = { panel: async l => { window.sent = l; return !!window.inGame; }, keys: async () => mergeKeys(), recording: on => { window.rec = on; },
       setKey: async (id, key) => { const error = keyProblem(id, key, keys) || gameProblem(id, { ...keys, [id]: key }); return { keys: error ? keys : { ...keys, [id]: key }, error }; }, resetKeys: async () => mergeKeys(), settings: async () => JSON.parse(localStorage.getItem('settings') || '{}'),
       setSettings: async s => { window.settings = { ...window.settings, ...s }; localStorage.setItem('settings', JSON.stringify(window.settings)); }, backup: async () => ({ dir: '', error: '', list: [] }), load: async () => lineups, save: async d => { window.saved = structuredClone(d); }, captures: async () => [], consume: async () => {},
-      onCaptures() {}, setCreation() {}, onMap: f => { window.askMap = f; }, mapView: v => { window.view = v; }, onHide: f => { window.hideOverlay = f; }, onUpdate: f => { window.updateReady = f; }, installUpdate: () => { window.installed = true; } };
+      onCaptures() {}, setCreation() {}, onMap: f => { window.askMap = f; }, mapView: v => { window.view = v; }, onHide: f => { window.hideOverlay = f; }, onUpdate: f => { window.updateReady = f; }, onProgress: f => { window.progress = f; }, downloadUpdate: () => new Promise((ok, ko) => { window.downloaded = ok; window.failed = ko; }), installUpdate: () => { window.installed = true; } };
     window.fetch = async u => ({ json: async () => ({ data: u.includes('maps') ? maps : agents }) });
     if (!localStorage.getItem('prefs')) localStorage.setItem('prefs', JSON.stringify({ map: 'm', agent: { m: SOVA }, abs: {} }));
   }, { maps, agents, lineups, SOVA });
@@ -106,22 +107,42 @@ test('les agents sans intention n’affichent aucun filtre', async () => {
   await page.click('#agCard button'); await page.click('#grid button:has-text("Brimstone")');
   assert.equal(await count('#goalBar button'), 0); assert.ok(!await visible('#sort'));
 });
-test('la popup de mise à jour s’installe ou se ferme, sans bloquer la map ni revenir', async () => {
+test('la popup de mise à jour se ferme sans bloquer la map ni revenir', async () => {
   assert.ok(!await visible('#news')); const ready = v => page.evaluate(v => updateReady(v), v);
   await ready('9.9.9'); assert.match(await page.innerText('#newsText'), /9\.9\.9/);
-  await hover(650, 300); assert.equal(await count('#map polyline'), 3); await page.click('#newsGo'); assert.ok(await page.evaluate(() => installed));
-  await page.click('#newsClose'); assert.ok(!await visible('#news'));
+  await hover(650, 300); assert.equal(await count('#map polyline'), 3);
+  await page.click('#newsClose'); assert.ok(!await visible('#news')); assert.equal(await page.evaluate(() => window.downloaded), undefined); // rien n'est téléchargé sans accord
   await ready('9.9.9'); assert.ok(!await visible('#news')); await page.reload(); await page.waitForSelector('#map .mk');
   await ready('9.9.9'); assert.ok(!await visible('#news')); await ready('9.9.10'); assert.ok(await visible('#news')); assert.deepEqual(errors, []);
 });
+test('« Mettre à jour » montre le téléchargement puis redémarre, sans perdre une lineup en cours', async () => {
+  const text = () => page.innerText('#newsText'), width = () => page.evaluate(() => document.querySelector('#newsBar span').style.width);
+  await page.evaluate(() => updateReady('9.9.9')); assert.ok(!await visible('#newsBar'));
+  await page.click('#newsGo'); assert.ok(await visible('#newsBar')); assert.ok(!await visible('#newsGo')); assert.ok(!await visible('#newsClose'));
+  await page.evaluate(() => progress('update', 54e6, 120e6)); assert.equal(await text(), 'Téléchargement… 45 % · 54 / 120 Mo'); assert.equal(await width(), '45%');
+  await page.evaluate(() => updateReady('9.9.9')); assert.match(await text(), /45 %/); // une nouvelle vérification ne remet pas la popup à zéro
+  await page.evaluate(() => failed(new Error('réseau'))); await page.waitForSelector('#newsGo'); assert.match(await text(), /impossible/); assert.ok(!await visible('#newsBar'));
+  await page.click('#newsGo'); await page.click('#add'); await click(350, 500); assert.ok(await page.evaluate(() => !!draft));
+  await page.evaluate(() => downloaded()); await page.waitForTimeout(400); assert.equal(await page.evaluate(() => window.installed), undefined); assert.match(await text(), /quand tu auras fini/);
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => window.installed); assert.match(await text(), /redémarre/); assert.deepEqual(errors, []);
+});
+test('l’export et l’import montrent leur avancement', async () => {
+  await page.click('#opts'); await page.click('[data-opt=backup]'); assert.ok(!await visible('#shareBar'));
+  for (const [sel, kind, fn, word] of [['#exp', 'export', 'exportAll', 'Export'], ['#imp', 'import', 'importAll', 'Import']]) {
+    await page.evaluate(fn => { api[fn] = () => new Promise(ok => { window.finish = ok; }); }, fn); await page.click(sel); assert.ok(!await visible('#shareBar')); // rien pendant le choix du fichier
+    await page.evaluate(kind => progress(kind, 1e9, 4e9), kind); assert.ok(await visible('#shareBar')); assert.equal(await page.innerText('#shareText'), `${word}… 25 % · 1000 / 4000 Mo`);
+    await page.evaluate(() => finish(null)); await page.waitForFunction(() => document.querySelector('#shareBar').hidden && !document.querySelector('#exp').disabled);
+  }
+  assert.deepEqual(errors, []);
+});
 test('exporter et importer affichent leur résultat ou leur erreur', async () => {
   await page.click('#opts'); await page.click('[data-opt=backup]');
-  const says = async (sel, fn) => { await page.evaluate(fn); const d = page.waitForEvent('dialog'); page.click(sel); const m = await d; const t = m.message(); await m.accept(); await page.waitForFunction(() => !document.querySelector('#exp').disabled); return t; };
-  assert.equal(await says('#exp', () => { api.exportAll = async d => ({ count: d.length, size: 5e6, missing: 0 }); }), 'Export terminé : 6 lineups (5 Mo).');
-  assert.equal(await says('#exp', () => { api.exportAll = async () => { throw new Error("Error invoking remote method 'export': Error: disque plein"); }; }), 'Export impossible : disque plein');
-  assert.equal(await says('#imp', () => { api.importAll = async () => { throw new Error('fichier incomplet'); }; }), 'Import impossible : fichier incomplet');
+  const says = async (sel, fn) => { await page.evaluate(fn); await page.click(sel); await page.waitForSelector('#sure[open]'); assert.ok(!await visible('#sureNo')); const t = [await page.innerText('#sureTitle'), await page.innerText('#sureText'), await page.getAttribute('#sure', 'data-kind')]; await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.querySelector('#sure').open); return t.join(' | '); };
+  assert.equal(await says('#exp', () => { api.exportAll = async d => ({ count: d.length, size: 5e6, missing: 0 }); }), 'Export terminé | 6 lineups dans le fichier (5 Mo). | info');
+  assert.equal(await says('#exp', () => { api.exportAll = async () => { throw new Error("Error invoking remote method 'export': Error: disque plein"); }; }), 'Export impossible | disque plein | error');
+  assert.equal(await says('#imp', () => { api.importAll = async () => { throw new Error('fichier incomplet'); }; }), 'Import impossible | fichier incomplet | error');
   assert.equal(await page.evaluate(() => data.length), 6);
-  assert.equal(await says('#imp', () => { api.importAll = async () => ({ all: [...data, { ...data[0], id: 99 }], added: 1, skipped: 6 }); }), 'Import terminé : 1 lineup ajoutée, 6 déjà présentes.');
+  assert.equal(await says('#imp', () => { api.importAll = async () => ({ all: [...data, { ...data[0], id: 99 }], added: 1, skipped: 6 }); }), 'Import terminé | 1 lineup ajoutée, 6 déjà présentes. | info');
   assert.equal(await page.evaluate(() => data.length), 7); assert.ok(!await visible('#options'));
   assert.equal(await page.innerText('#exp'), 'Exporter'); assert.deepEqual(errors, []);
 });
@@ -326,7 +347,7 @@ test('les couleurs s’appliquent, sont gardées et reviennent à celles d’ori
 test('restaurer demande une confirmation puis remplace la liste', async () => {
   await page.evaluate(() => { api.backup = async () => ({ dir: 'D:\\x', error: '', list: [{ place: 'pc', name: 'n', at: 0, count: 1 }] }); api.restore = async (...a) => { window.asked = a; return { all: [structuredClone(data[0])], missing: 0 }; }; });
   await page.click('#opts'); await page.click('[data-opt=backup]'); await page.waitForSelector('#bRestore:enabled'); await page.click('#bRestore'); assert.equal(await page.evaluate(() => window.asked), undefined);
-  page.once('dialog', d => d.accept()); await page.click('#bRestore'); await page.waitForFunction(() => data.length === 1); assert.deepEqual(await page.evaluate(() => asked), ['pc', 'n']); assert.deepEqual(errors, []);
+  await page.click('#bRestore'); await page.waitForFunction(() => data.length === 1); await page.waitForSelector('#sure[open]'); assert.match(await page.innerText('#sure'), /Restauration terminée[^]*1 lineup /); await page.click('#sureYes'); assert.deepEqual(await page.evaluate(() => asked), ['pc', 'n']); assert.deepEqual(errors, []);
 });
 test('un clic à côté ferme le choix de map ou d’agent, sans rien déclencher sur la map', async () => {
   const open = kind => page.click(`[data-pick-list=${kind}]`), title = () => page.innerText('#pTitle');
@@ -397,4 +418,25 @@ test('la visualisation affiche l’intention sans pouvoir la changer, « Modifie
   await page.evaluate(() => open(data.find(l => l.id === 3))); assert.ok(!await visible('#goalPick')); // sans intention : rien
   await page.click('#edit'); await page.click('#goalForm button:has-text("Info")'); await page.click('[value=ok]'); await page.waitForFunction(() => window.saved);
   assert.equal((await page.evaluate(() => saved)).find(l => l.id === 3).goal, 'Info'); assert.deepEqual(errors, []);
+});
+test('les filtres sont propres à chaque côté, et une ancienne liste commune vaut pour les deux', async () => {
+  const names = side => page.evaluate(s => goalSet('Ability2', s).map(g => g.label), side), tab = side => page.click(`[data-fside=${side}]`);
+  await page.evaluate(SOVA => { // format d'avant : une seule liste par sort
+    localStorage.setItem('settings', JSON.stringify({ goals: { [SOVA]: { Ability2: [{ name: 'Info', label: 'Scan' }, { name: 'Retake', label: 'Retake' }] } } }));
+  }, SOVA);
+  await page.reload(); await page.waitForSelector('#map .mk'); assert.deepEqual([await names('attaque'), await names('défense')], [['Scan', 'Retake'], ['Scan', 'Retake']]);
+  await page.evaluate(() => { data[0].goal = data[1].goal = 'Info'; data[1].side = 'défense'; render(); });
+  const input = i => page.locator('#fList [data-slot=Ability2] input').nth(i);
+  await page.click('#goalEdit'); assert.match(await page.getAttribute('[data-fside=attaque]', 'class'), /on/);
+  await input(0).fill('Entrée'); await tab('défense'); await page.waitForFunction(() => window.settings?.goals); // la saisie en cours va au bon côté
+  assert.deepEqual([await names('attaque'), await names('défense')], [['Entrée', 'Retake'], ['Scan', 'Retake']]); await page.waitForTimeout(50); assert.equal(await input(0).inputValue(), 'Scan');
+  await page.locator('#fList [data-slot=Ability2] .frow button').first().click(); assert.match(await page.innerText('#sure'), /défense[^]*1 lineup /); await page.click('#sureYes'); await page.waitForFunction(() => window.saved && goalsFor('Ability2', 'défense').length === 1);
+  assert.deepEqual(await page.evaluate(() => [saved[0].goal, saved[1].goal, saved.length]), ['Info', undefined, 6]); assert.deepEqual(await names('attaque'), ['Entrée', 'Retake']); // l'attaque est intacte
+  await page.click('#fClose'); await page.waitForFunction(() => !document.querySelector('#filters').open);
+  // Changer de côté retire un filtre qui n'y existe pas
+  await page.click('#goalBar button:has-text("Entrée")'); assert.equal(await page.evaluate(() => list().length), 1); await page.click('[data-side=défense]');
+  assert.equal(await page.evaluate(() => S.goal), null); assert.equal(await count('#goalBar button:has-text("Entrée")'), 0); await page.click('[data-side=attaque]');
+  // Dans la création, les filtres suivent le côté choisi
+  await page.evaluate(() => open(data[0])); await page.click('#edit'); assert.ok(await visible('#goalForm button:has-text("Entrée")'));
+  await page.selectOption('#fSide', 'défense'); assert.equal(await count('#goalForm button:has-text("Entrée")'), 0); assert.ok(await visible('#goalForm button:has-text("Retake")')); assert.deepEqual(errors, []);
 });

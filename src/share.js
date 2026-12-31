@@ -10,7 +10,9 @@ const TYPES = /^\.(png|jpe?g|webp|mp4|webm)$/i;
 const mapMedia = (list, fn) => list.map(l => ({ ...l, pos: l.pos && fn(l.pos), video: l.video && fn(l.video), ...(l.result && { result: fn(l.result) }),
   images: (l.images || (l.image ? [{ url: l.image, dots: [] }] : [])).map(i => ({ ...i, url: fn(i.url) })).filter(i => i.url) }));
 
-async function exportTo(file, lineups) {
+// onProgress(fait, total), en octets de médias
+async function exportTo(file, lineups, onProgress = () => {}) {
+  let done = 0;
   const media = new Map();
   let at = 0, missing = 0;
   const packed = mapMedia(lineups, url => {
@@ -31,7 +33,7 @@ async function exportTo(file, lineups) {
       yield Buffer.concat([MAGIC, len, head]);
       for (const { from, ref } of media.values()) {
         let n = 0;
-        for await (const chunk of fs.createReadStream(from, { highWaterMark: 1 << 20 })) { n += chunk.length; yield chunk; }
+        for await (const chunk of fs.createReadStream(from, { highWaterMark: 1 << 20 })) { n += chunk.length; yield chunk; onProgress(done += chunk.length, at); }
         if (n !== ref.size) throw new Error('une image a changé pendant l’export');
       }
     }, fs.createWriteStream(tmp));
@@ -59,7 +61,7 @@ async function read(file) {
 }
 
 // Extrait les lineups absentes de `known` (identifiants) ; en cas d'échec, retire les fichiers déjà extraits
-async function importFrom(file, mediaDir, known) {
+async function importFrom(file, mediaDir, known, onProgress = () => {}) {
   const { lineups, body, size } = await read(file);
   if (!Array.isArray(lineups) || !lineups.every(isLineup)) throw new Error('ce n’est pas un export de lineups');
   const seen = new Set(known), fresh = lineups.filter(l => !seen.has(l.id) && seen.add(l.id));
@@ -73,11 +75,15 @@ async function importFrom(file, mediaDir, known) {
   });
   fs.mkdirSync(mediaDir, { recursive: true });
   const undo = () => { for (const { dest } of jobs.values()) fs.rmSync(dest, { force: true }); };
+  const weigh = f => (body ? f.size : f.b64.length);
+  let done = 0, total = 0;
+  for (const { f } of jobs.values()) total += weigh(f);
+  const count = async function* (source) { for await (const chunk of source) { yield chunk; onProgress(done += chunk.length, total); } };
   try {
     for (const { f, dest } of jobs.values()) {
-      if (!body) await fs.promises.writeFile(dest, Buffer.from(f.b64, 'base64'));
+      if (!body) { await fs.promises.writeFile(dest, Buffer.from(f.b64, 'base64')); onProgress(done += weigh(f), total); }
       else if (!f.size) await fs.promises.writeFile(dest, '');
-      else await pipeline(fs.createReadStream(file, { start: body + f.at, end: body + f.at + f.size - 1 }), fs.createWriteStream(dest));
+      else await pipeline(fs.createReadStream(file, { start: body + f.at, end: body + f.at + f.size - 1 }), count, fs.createWriteStream(dest));
     }
   } catch (e) { undo(); throw e; }
   return { added, skipped: lineups.length - fresh.length, undo };

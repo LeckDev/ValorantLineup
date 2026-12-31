@@ -96,7 +96,7 @@ $('#bList').onchange = () => { sureRestore = null; $('#bRestore').textContent = 
 $('#bChoose').onclick = async () => {
   const label = $('#bChoose').textContent;
   $('#bChoose').disabled = true; $('#bChoose').textContent = tr('Copie en cours…');
-  try { drawBackup(await api.backupDir()); } catch (e) { alert(`${tr('Sauvegarde impossible')} : ${cause(e)}`); }
+  try { drawBackup(await api.backupDir()); } catch (e) { popup(tr('Sauvegarde impossible'), cause(e), 'error'); }
   $('#bChoose').disabled = false; $('#bChoose').textContent = label;
 };
 $('#bStop').onclick = async () => drawBackup(await api.backupStop());
@@ -109,6 +109,6 @@ $('#bRestore').onclick = () => {
     const r = await api.restore(...id.split('|'));
     if (!data) return location.reload(); // la liste était illisible au démarrage
     adopt(r.all); draft = null; $('#options').close(); close();
-    return tr('Restauration terminée : {what}.', { what: plural(r.all.length, 'lineup') }) + (r.missing ? '\n' + tr('{what} introuvable{s} sur le disque.', { what: plural(r.missing, 'image'), s: r.missing > 1 ? 's' : '' }) : '');
+    return [tr('Restauration terminée'), tr('{what} dans ta liste.', { what: plural(r.all.length, 'lineup') }) + (r.missing ? '\n' + tr('{what} introuvable{s} sur le disque.', { what: plural(r.missing, 'image'), s: r.missing > 1 ? 's' : '' }) : '')];
   });
 };

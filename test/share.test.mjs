@@ -58,3 +58,11 @@ test('un export raté garde l’ancienne sauvegarde', async () => {
   await assert.rejects(exportTo(file, [lineup(1, { pos: pathToFileURL(path.join(dir, 'dossier.png')).href })]));
   assert.equal(fs.readFileSync(file, 'utf8'), 'ancienne'); assert.ok(!fs.existsSync(file + '.partiel'));
 });
+test('l’export et l’import annoncent leur avancement jusqu’au bout', async () => {
+  const list = [lineup(1, { pos: image('a.png', Array(300000).fill(1)) }), lineup(2, { pos: image('b.png', [1, 2]) })];
+  const watch = () => { const seen = []; return [seen, (done, total) => seen.push([done, total])]; };
+  for (const run of [cb => exportTo(file, list, cb), cb => importFrom(file, media, [], cb)]) {
+    const [seen, cb] = watch(); await run(cb);
+    assert.ok(seen.length > 1); assert.deepEqual(seen.at(-1), [300002, 300002]); assert.ok(seen.every(([d, t], i) => t === 300002 && (!i || d > seen[i - 1][0])));
+  }
+});

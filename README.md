@@ -6,7 +6,7 @@ Overlay Windows pour créer, trier et retrouver ses lineups Valorant en jeu.
 
 **[Télécharger la dernière version](https://github.com/LeckDev/ValorantLineup/releases/latest)** (`LineupOverlay-Setup.exe`)
 
-L'installateur n'est pas signé : si SmartScreen s'affiche, clique sur « Informations complémentaires » puis « Exécuter quand même ». Ensuite, une popup s’affiche quand une nouvelle version est prête : elle s’installe seulement si tu cliques sur « Mettre à jour ».
+L'installateur n'est pas signé : si SmartScreen s'affiche, clique sur « Informations complémentaires » puis « Exécuter quand même ». Ensuite, une popup s’affiche quand une nouvelle version existe : elle se télécharge et s’installe seulement si tu cliques sur « Mettre à jour ».
 
 ## Utilisation
 
@@ -29,7 +29,7 @@ Valorant doit être en **plein écran fenêtré**.
 
 Tous ces raccourcis se changent dans les options (**⚙**), comme les couleurs du menu. Le bouton **FR / EN**, à côté, change la langue.
 
-Chaque agent a ses propres filtres : « Modifier les filtres », sous les filtres de la map, permet d'en créer, d'en renommer et d'en supprimer.
+Chaque agent a ses propres filtres, différents en attaque et en défense : l'icône de réglages, à côté d'« Arrivées / Départs », permet d'en créer, d'en renommer et d'en supprimer.
 
 En jeu, un clic sur une lineup l'affiche dans une vignette à droite et rend la souris au jeu. En mode création ou hors du jeu, elle s'ouvre en grand.
 

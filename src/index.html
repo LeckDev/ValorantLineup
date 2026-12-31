@@ -17,7 +17,7 @@
  <div class="foot"><span id="hint"></span><button id="caps" hidden></button></div>
  <select id="mapSel" hidden></select><select id="agSel" hidden></select>
  <div id="news" class="glass" role="status" hidden><header><b>Mise à jour disponible</b><button id="newsClose" title="Fermer" aria-label="Fermer">✕</button></header>
-  <p id="newsText"></p><button id="newsGo">Mettre à jour</button></div>
+  <p id="newsText"></p><div id="newsBar" class="bar" role="progressbar" aria-label="Téléchargement" hidden><span></span></div><button id="newsGo">Mettre à jour</button></div>
  <div id="picker" class="glass" hidden><header><b id="pTitle"></b><button id="pClose">✕</button></header><div id="grid"></div></div>
 </main>
 <main id="detail" hidden><div id="view"></div><aside>
@@ -44,7 +44,8 @@
 <div class="row"><button value="ok">Enregistrer (Ctrl+Entrée)</button><button value="no" formnovalidate>Annuler</button></div>
 </form></dialog>
 <dialog id="filters" class="box"><div class="row"><b id="fTitle"></b><button type="button" id="fClose" class="x">✕</button></div>
- <small>Un filtre range les lineups d’une compétence. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.</small>
+ <div class="row seg"><button type="button" data-fside="attaque">Attaque</button><button type="button" data-fside="défense">Défense</button></div>
+ <small>Chaque côté a ses propres filtres : les changer en attaque ne touche pas la défense. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.</small>
  <p id="fError" class="err"></p><div id="fList"></div></dialog>
 <dialog id="sure" class="box" aria-labelledby="sureTitle"><b id="sureTitle"></b><p id="sureText"></p>
  <div class="row"><button type="button" id="sureNo" autofocus>Annuler</button><button type="button" id="sureYes">Confirmer</button></div></dialog>
@@ -62,5 +63,6 @@
   <small>La liste de tes lineups est copiée sur ce PC à chaque lancement et après chaque changement.</small><p id="bDir"></p><p id="bError" class="err"></p>
   <div class="row"><button type="button" id="bChoose">Choisir un dossier</button><button type="button" id="bStop">Ne plus utiliser ce dossier</button></div>
   <h4>Restaurer</h4><div class="row"><select id="bList" aria-label="Restaurer"></select><button type="button" id="bRestore">Restaurer</button></div>
-  <h4>Partage</h4><div class="row"><button type="button" id="imp">Importer</button><button type="button" id="exp">Exporter</button></div></div></dialog>
+  <h4>Partage</h4><div class="row"><button type="button" id="imp">Importer</button><button type="button" id="exp">Exporter</button></div>
+  <div id="shareBar" class="bar" role="progressbar" aria-label="Partage" hidden><span></span></div><small id="shareText"></small></div></dialog>
 <script src="i18n.js"></script><script src="theme.js"></script><script src="keys.js"></script><script src="mark.js"></script><script src="callouts.js"></script><script src="app.js"></script><script src="filters.js"></script><script src="options.js"></script></html>

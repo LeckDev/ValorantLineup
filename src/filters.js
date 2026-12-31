@@ -1,15 +1,18 @@
-// Fenêtre des filtres (intentions) de l'agent affiché : créer, renommer, supprimer. Chaque changement est enregistré aussitôt
-const goalUsers = (slot, name) => data.filter(l => l.agent === agent().uuid && l.ab === slot && l.goal === name);
-async function setGoals(slot, list) {
-  goals = { ...goals, [agent().uuid]: { ...goals[agent().uuid], [slot]: list } };
+// Fenêtre des filtres (intentions) de l'agent affiché : créer, renommer, supprimer, pour un côté à la fois. Chaque changement est enregistré aussitôt
+let goalSide = 'attaque';
+const goalUsers = (slot, side, name) => data.filter(l => l.agent === agent().uuid && l.ab === slot && l.side === side && l.goal === name);
+async function setGoals(slot, side, list) {
+  goals = { ...goals, [agent().uuid]: { ...goals[agent().uuid], [slot + '|' + side]: list } };
   await api.setSettings({ goals });
   if (!$('#filters').open) reset(); // fenêtre fermée pendant la saisie
 }
 function drawFilters(error = '') {
   $('#fTitle').textContent = tr('Filtres de {agent}', { agent: agent().displayName });
   $('#fError').textContent = error;
+  const side = goalSide; // gardé : changer de côté termine d'abord la saisie en cours
+  $$('[data-fside]').forEach(b => { b.classList.toggle('on', b.dataset.fside === side); b.onclick = () => { goalSide = b.dataset.fside; drawFilters(); }; });
   $('#fList').replaceChildren(...agent().abilities.map(a => {
-    const box = document.createElement('section'), h = document.createElement('h4'), img = new Image(), list = goalSet(a.slot);
+    const box = document.createElement('section'), h = document.createElement('h4'), img = new Image(), list = goalSet(a.slot, side);
     img.src = a.displayIcon; h.append(img, a.displayName);
     const row = (g, i) => {
       const line = document.createElement('div'), input = document.createElement('input'), del = document.createElement('button');
@@ -24,19 +27,19 @@ function drawFilters(error = '') {
         // `name` est la valeur enregistrée dans les lineups : elle ne change jamais, seul le texte affiché change
         let name = label;
         for (let n = 2; !g && list.some(o => o.name === name); n++) name = `${label} ${n}`;
-        await setGoals(a.slot, g ? list.map(o => o === g ? { ...o, label } : o) : [...list, { name, label }]);
+        await setGoals(a.slot, side, g ? list.map(o => o === g ? { ...o, label } : o) : [...list, { name, label }]);
         drawFilters();
       };
       line.append(input);
       if (!g) return line;
-      const used = goalUsers(a.slot, g.name);
+      const used = goalUsers(a.slot, side, g.name);
       del.type = 'button'; del.title = tr('Supprimer ce filtre'); del.textContent = '✕';
       del.onclick = async () => {
         // Un filtre vide se supprime tout de suite : il n'y a rien à perdre
-        if (used.length && !await confirmGoal(g.label, used.length)) return;
+        if (used.length && !await confirmGoal(g.label, side, used.length)) return;
         used.forEach(l => { delete l.goal; });
         if (used.length) await api.save(data);
-        await setGoals(a.slot, list.filter(o => o !== g));
+        await setGoals(a.slot, side, list.filter(o => o !== g));
         drawFilters();
       };
       line.append(Object.assign(document.createElement('small'), { textContent: used.length }), del);
@@ -49,18 +52,10 @@ function drawFilters(error = '') {
     return box;
   }));
 }
-// Popup de confirmation : vrai seulement avec « Confirmer ». Échap annule
-function confirmGoal(name, n) {
-  $('#sureTitle').textContent = tr('Supprimer le filtre « {name} » ?', { name });
-  $('#sureText').textContent = n > 1 ? tr('{n} lineups n’auront plus de filtre. Elles restent enregistrées.', { n }) : tr('1 lineup n’aura plus de filtre. Elle reste enregistrée.');
-  return new Promise(done => {
-    let ok = false;
-    $('#sureYes').onclick = () => { ok = true; $('#sure').close(); };
-    $('#sureNo').onclick = () => $('#sure').close();
-    $('#sure').onclose = () => done(ok);
-    $('#sure').showModal();
-  });
+function confirmGoal(name, side, n) {
+  return popup(tr(side === 'défense' ? 'Supprimer le filtre « {name} » en défense ?' : 'Supprimer le filtre « {name} » en attaque ?', { name }),
+    n > 1 ? tr('{n} lineups n’auront plus de filtre. Elles restent enregistrées.', { n }) : tr('1 lineup n’aura plus de filtre. Elle reste enregistrée.'), 'sure');
 }
-$('#goalEdit').onclick = () => { drawFilters(); $('#filters').showModal(); };
+$('#goalEdit').onclick = () => { goalSide = S.side; drawFilters(); $('#filters').showModal(); };
 $('#fClose').onclick = () => $('#filters').close();
 $('#filters').onclose = () => { if (S.goal && !goalsFor(S.goal.ab).includes(S.goal.name)) S.goal = null; reset(); };
