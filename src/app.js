@@ -202,6 +202,7 @@ function render() {
       // Seuls les points confondus sont décalés ; les autres restent à leur vraie place, quel que soit le zoom
       const same = ls.slice(0, i).filter(o => Math.hypot(far(o)[0]-far(l)[0], far(o)[1]-far(l)[1]) < 3).length;
       const g = icon(ends, far(l), byStart ? ability(l.ab)?.displayIcon : agent().displayIcon, color, byStart ? 19 : 22, same * 40);
+      if (byStart) g.arrival = [l];
       // Survoler une extrémité fait ressortir sa trajectoire
       g.onmouseenter = () => [...lines.children].forEach(c => c.setAttribute('opacity', c === path ? 1 : .2));
       g.onmouseleave = () => [...lines.children].forEach(c => c.setAttribute('opacity', 1));
@@ -213,6 +214,7 @@ function render() {
     const at = byStart ? ls[0].start : ls[0].end, color = byStart ? FROM : MARK;
     const g = marks[id] = icon(svg, at, byStart ? agent().displayIcon : ability(ls[0].ab)?.displayIcon, color, 16);
     g.querySelector('circle').setAttribute('stroke-width', 3);
+    if (!byStart) g.arrival = ls;
     const badge = (txt, dx, dy) => {
       const x = at[0] + dx, y = at[1] + dy;
       el('rect', { x: x - 10, y: y - 8, width: 20, height: 17, rx: 3, fill: '#0b0a10', stroke: color }, g);
@@ -361,7 +363,9 @@ $('#map').onclick = e => {
   if (!draft.start) { draft.start = pt; draft.via = []; return render(); }
   if (e.shiftKey) { draft.via.push(pt); return render(); }
   draft.end = pt;
-  draft.snap = 9 * zoomK(); // environ la moitié de l’icône à l’écran
+  // Arrivées dont l'icône est sous le clic, celle du dessus en premier : la nouvelle lineup reprendra la même
+  draft.aimed = document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest('#map .mk')?.arrival?.find(l => l.id !== draft.id)).filter(Boolean);
+  draft.snap = 9 * zoomK(); // arrivées masquées par la vue ou les filtres : environ la moitié de l’icône à l’écran
   openForm();
 };
 async function openForm() {
@@ -535,7 +539,10 @@ $('#dlg').onclose = async () => {
   const action = $('#dlg').returnValue, editing = !!draft.id;
   if (action === 'move') { draft.start = draft.end = null; return close(); }
   if (action === 'ok') {
-    const near = data.find(o => o.id !== draft.id && o.map === map().uuid && o.ab === $('#fAb').value && Math.hypot(o.end[0]-draft.end[0], o.end[1]-draft.end[1]) < (draft.snap || 0));
+    const ab = $('#fAb').value, gap = o => Math.hypot(o.end[0]-draft.end[0], o.end[1]-draft.end[1]);
+    // Une arrivée d'un autre sort n'est pas reprise : les deux icônes seraient l'une sur l'autre
+    const near = draft.aimed?.find(o => o.ab === ab)
+      || data.filter(o => o.id !== draft.id && o.map === map().uuid && o.agent === agent().uuid && o.ab === ab && gap(o) < (draft.snap || 0)).sort((a, b) => gap(a) - gap(b))[0];
     if (near) draft.end = near.end;
     const l = { map: map().uuid, agent: agent().uuid, side: S.side, ...draft,
       id: draft.id || Date.now(), ab: $('#fAb').value, desc: $('#fDesc').value, side: $('#fSide').value, shots: +$('#fShots').value };
@@ -544,7 +551,7 @@ $('#dlg').onclose = async () => {
     // La lineup enregistrée doit rester visible
     if (S.goal && (l.ab !== S.goal.ab || l.goal !== S.goal.name)) S.goal = null;
     l.techs = l.techs.slice(0, l.shots); delete l.auto; delete l.tech;
-    delete l.title; delete l.image; delete l.snap; delete l.taken; if (!l.result) delete l.result;
+    delete l.title; delete l.image; delete l.snap; delete l.aimed; delete l.taken; if (!l.result) delete l.result;
     (prefs.lastAb ||= {})[l.agent] = l.ab;
     const i = data.findIndex(o => o.id === l.id);
     if (i < 0) data.push(l); else data[i] = l;

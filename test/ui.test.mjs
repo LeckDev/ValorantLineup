@@ -440,3 +440,20 @@ test('les filtres sont propres à chaque côté, et une ancienne liste commune v
   await page.evaluate(() => open(data[0])); await page.click('#edit'); assert.ok(await visible('#goalForm button:has-text("Entrée")'));
   await page.selectOption('#fSide', 'défense'); assert.equal(await count('#goalForm button:has-text("Entrée")'), 0); assert.ok(await visible('#goalForm button:has-text("Retake")')); assert.deepEqual(errors, []);
 });
+test('cliquer n’importe où sur l’icône d’une arrivée reprend exactement cette arrivée, à tous les zooms', async () => {
+  const add = async (x, y, spell = 'Flèche de reconnaissance') => {
+    await page.evaluate(() => { window.saved = null; }); await click(560, 420); await click(x, y);
+    await page.click(`#abPick button:has-text("${spell}")`); await page.click('[value=ok]'); await page.waitForFunction(() => window.saved && !draft);
+    const l = await page.evaluate(() => saved.at(-1)); assert.ok(!('aimed' in l) && !('snap' in l)); return l.end;
+  };
+  await page.click('#add');
+  for (const zoomed of [false, true]) {
+    if (zoomed) { await hover(650, 300); for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -300); await page.waitForFunction(() => zoomK() < .8); }
+    const k = await page.evaluate(() => zoomK());
+    for (const [dx, dy] of [[15, 0], [-15, 0], [0, 15], [-11, -11]]) assert.deepEqual(await add(650 + dx * k, 300 + dy * k), [650, 300]); // bord de l'icône
+    const [x, y] = await add(650 - 24 * k, 300); assert.ok(Math.hypot(x - 650 + 24 * k, y - 300) < 3, `${x}, ${y}`); // juste à côté : nouvelle arrivée
+    await page.evaluate(() => { data.pop(); render(); });
+  }
+  assert.notDeepEqual(await add(660, 300, 'Électroflèche'), [650, 300]); // autre sort : les icônes ne se cachent pas
+  assert.deepEqual(errors, []);
+});
