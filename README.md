@@ -13,7 +13,7 @@
 
 [Download](https://github.com/LeckDev/ValorantLineup/releases/latest) · [Features](#features) · [Usage](#usage) · [Architecture](#architecture) · [Français](README.fr.md)
 
-<img src="docs/demo.gif" width="860" alt="Demo: filter the map in game, pick a lineup, then see where to stand and where to aim">
+<img src="docs/demo.webp" width="860" alt="Demo: filter the map in game, pick a lineup, see where to stand and what to line up, then land the throw">
 
 </div>
 

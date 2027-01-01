@@ -13,7 +13,7 @@
 
 [Télécharger](https://github.com/LeckDev/ValorantLineup/releases/latest) · [Fonctionnalités](#fonctionnalités) · [Utilisation](#utilisation) · [Architecture](#architecture) · [English](README.md)
 
-<img src="docs/demo.gif" width="860" alt="Démonstration : filtrer la map en jeu, choisir une lineup, puis voir où se placer et où viser">
+<img src="docs/demo.webp" width="860" alt="Démonstration : filtrer la map en jeu, choisir une lineup, voir où se placer et quel repère viser, puis réussir le lancer">
 
 </div>
 
