@@ -13,7 +13,7 @@
 
 [Download](https://github.com/LeckDev/ValorantLineup/releases/latest) · [Features](#features) · [Usage](#usage) · [Architecture](#architecture) · [Français](README.fr.md)
 
-https://github.com/user-attachments/assets/a0daf9cd-d120-4878-96b6-b0f53948bc46
+https://github.com/user-attachments/assets/76ed6cb6-211f-4f24-859c-6389db7bbb49
 
 </div>
 
