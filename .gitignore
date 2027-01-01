@@ -1,5 +1,7 @@
 node_modules/
 dist/
+out/
+out-test/
 test-results/
 *.lineups
 *.log

@@ -1,0 +1,68 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Lineups</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<header>
+ <span class="brand"><svg viewBox="22 22 212 212" aria-hidden="true"><path d="M56 200C56 120 84 82 130 82"/><circle cx="174" cy="82" r="44"/><circle class="aim" cx="174" cy="82" r="15"/><circle class="from" cx="56" cy="200" r="27"/></svg>Lineups</span><button id="back" title="Retour (Échap)" hidden>← Retour</button><span class="sp"></span>
+ <button id="lang"></button><button id="opts" title="Options" aria-label="Options">⚙</button>
+ <button id="hide">—</button><button id="quit" title="Quitter">✕</button>
+</header>
+<main id="home"><svg id="map" viewBox="0 0 1024 1024"></svg>
+ <div class="rail glass"><div class="card" id="agCard"><button data-pick-list="agent" title="Changer d’agent"></button></div><i class="sep"></i>
+  <div id="abs"></div><button id="fav" title="Favoris">♥</button><span class="grow"></span><button id="add"></button><small>Création</small></div>
+ <div class="head"><div class="card" id="mapCard"><button data-pick-list="map" title="Changer de map">⇄</button></div><div id="sub"></div>
+  <div class="row seg"><button data-side="attaque">Attaque</button><button data-side="défense">Défense</button></div></div>
+ <div class="tools"><div class="viewrow"><div class="row seg"><button data-view="end">Arrivées</button><button data-view="start">Départs</button></div>
+   <button id="goalEdit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg></button></div>
+  <div id="goalBar" class="tools" style="position:static;width:auto"></div><button id="sort" hidden></button></div>
+ <div class="foot"><span id="hint"></span><button id="caps" hidden></button></div>
+ <select id="mapSel" hidden></select><select id="agSel" hidden></select>
+ <div id="news" class="glass" role="status" hidden><header><b>Mise à jour disponible</b><button id="newsClose" title="Fermer" aria-label="Fermer">✕</button></header>
+  <p id="newsText"></p><div id="newsBar" class="bar" role="progressbar" aria-label="Téléchargement" hidden><span></span></div><button id="newsGo">Mettre à jour</button></div>
+ <div id="picker" class="glass" hidden><header><b id="pTitle"></b><button id="pClose">✕</button></header><div id="grid"></div></div>
+</main>
+<main id="detail" hidden><div id="view"></div><aside>
+ <div class="row"><button data-tab="video">Vidéo</button><button data-tab="image">Image</button></div>
+ <div id="posBox"></div>
+ <svg id="mini" viewBox="0 0 1024 1024"></svg>
+ <h3 id="title"></h3><p id="desc"></p><div id="goalPick" class="goals"></div>
+ <button id="edit">Modifier</button><button id="star"></button><button id="del">Supprimer</button></aside></main>
+<dialog id="dlg"><form method="dialog">
+<div class="dl">
+ <div class="row"><button type="button" data-dest="aim">Visée</button><button type="button" data-dest="pos">Position</button><button type="button" data-dest="result">Résultat</button></div>
+ <small>Ctrl+V : coller. Clic : rond. Glisser : trait. Molette : zoom. Clic droit glissé : se déplacer.</small>
+ <div class="tabs" id="thumbs"></div><div id="editor"></div>
+ <label>Taille du rond <input type="range" id="size" min="1" max="15" step="0.5" value="4"></label>
+ <div class="row"><button type="button" data-pick="image">Importer une image</button><button type="button" id="rmImg">Retirer ce screen</button><button type="button" data-pick="video">Vidéo</button></div>
+</div>
+<div class="dr">
+ <h4>Compétence</h4><div class="tabs" id="abPick"></div><div id="goalForm" class="goals"></div><h4>Tirs et côté</h4><select id="fAb" hidden></select>
+ <div class="row"><select id="fShots"><option value="1">1 tir</option><option value="2">2 tirs (x2)</option><option value="3">3 tirs (x3)</option></select><select id="fSide"><option value="attaque">Attaque</option><option value="défense">Défense</option></select></div>
+ <div id="tech"></div>
+ <h4>Description</h4><textarea id="fDesc" rows="5" placeholder="Description (se remplit avec les boutons, complète-la librement)"></textarea>
+ <button type="button" id="move">Redessiner la trajectoire</button>
+</div>
+<div class="row"><button value="ok">Enregistrer (Ctrl+Entrée)</button><button value="no" formnovalidate>Annuler</button></div>
+</form></dialog>
+<dialog id="filters" class="box"><div class="row"><b id="fTitle"></b><button type="button" id="fClose" class="x">✕</button></div>
+ <div class="row seg"><button type="button" data-fside="attaque">Attaque</button><button type="button" data-fside="défense">Défense</button></div>
+ <small>Chaque côté a ses propres filtres : les changer en attaque ne touche pas la défense. Renommer un filtre garde ses lineups ; les touches suivent l’ordre affiché.</small>
+ <p id="fError" class="err"></p><div id="fList"></div></dialog>
+<dialog id="sure" class="box" aria-labelledby="sureTitle"><b id="sureTitle"></b><p id="sureText"></p>
+ <div class="row"><button type="button" id="sureNo" autofocus>Annuler</button><button type="button" id="sureYes">Confirmer</button></div></dialog>
+<dialog id="options" class="box"><div class="row"><b>Options</b><button type="button" id="optClose" class="x">✕</button></div>
+ <div class="row seg"><button type="button" data-opt="general">Général</button><button type="button" data-opt="keys">Raccourcis</button><button type="button" data-opt="backup">Sauvegarde</button></div>
+ <div data-pane="general" class="pane">
+  <h4>Couleurs du menu</h4><div id="presets"></div>
+  <div class="row pick"><label>Principale <input type="color" data-color="ac"></label><label>Secondaire <input type="color" data-color="ac2"></label><label>Fond <input type="color" data-color="bg"></label></div>
+  <small>Le fond est assombri si besoin, pour que le texte reste lisible.</small><button type="button" id="colorReset">Couleurs d’origine</button></div>
+ <div data-pane="keys" class="pane">
+ <div id="keyList"></div><p id="keyError"></p>
+ <small>Clique sur un raccourci puis tape le nouveau. Échap : annuler. Retour arrière : désactiver.</small>
+ <button type="button" id="keyReset">Rétablir les raccourcis d’origine</button></div>
+ <div data-pane="backup" class="pane"><h4>Sauvegarde automatique</h4>
+  <small>La liste de tes lineups est copiée sur ce PC à chaque lancement et après chaque changement.</small><p id="bDir"></p><p id="bError" class="err"></p>
+  <div class="row"><button type="button" id="bChoose">Choisir un dossier</button><button type="button" id="bStop">Ne plus utiliser ce dossier</button></div>
+  <h4>Restaurer</h4><div class="row"><select id="bList" aria-label="Restaurer"></select><button type="button" id="bRestore">Restaurer</button></div>
+  <h4>Partage</h4><div class="row"><button type="button" id="imp">Importer</button><button type="button" id="exp">Exporter</button></div>
+  <div id="shareBar" class="bar" role="progressbar" aria-label="Partage" hidden><span></span></div><small id="shareText"></small></div></dialog>
+<script src="index.js"></script></html>

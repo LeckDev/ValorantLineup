@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Mise en forme, règles de code et types
+        shell: bash
+        run: npm run format:check && npm run lint && npm run typecheck
       - name: Tests
         shell: bash
         # Les tests en échec sont repris dans une annotation, lisible sans connexion à GitHub

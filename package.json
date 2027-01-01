@@ -2,34 +2,48 @@
   "name": "lineup-overlay",
   "productName": "Lineup Overlay",
   "version": "1.4.5",
-  "description": "Overlay de lineups pour Valorant",
+  "description": "Valorant lineup overlay for Windows",
   "author": "LeckDev",
   "private": true,
-  "main": "src/main.js",
+  "main": "out/main.js",
   "repository": {
     "type": "git",
     "url": "https://github.com/LeckDev/ValorantLineup.git"
   },
   "scripts": {
-    "start": "electron .",
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "pretest": "node scripts/build.mjs --test",
     "test": "node --test test/ui.test.mjs test/share.test.mjs test/keys.test.mjs test/backup.test.mjs test/i18n.test.mjs",
     "smoke": "node test/smoke.mjs",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "npm run build && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "electron-updater": "6.8.11",
     "koffi": "3.5.1"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
-    "playwright": "1.66.1"
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0"
   },
   "build": {
     "appId": "local.lineupoverlay",
     "productName": "Lineup Overlay",
     "files": [
-      "src/**/*",
+      "out/**/*",
       "package.json"
     ],
     "npmRebuild": false,
@@ -48,5 +62,6 @@
       "repo": "ValorantLineup",
       "releaseType": "release"
     }
-  }
+  },
+  "license": "MIT"
 }

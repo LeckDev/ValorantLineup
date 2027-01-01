@@ -1,0 +1,8 @@
+node_modules
+dist
+out
+out-test
+test-results
+package-lock.json
+*.html
+*.md
