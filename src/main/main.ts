@@ -65,6 +65,7 @@ let back: Handle = null; // back : fenêtre à retrouver quand on masque
 function show() {
   if (!win.isFocused()) back = GetForegroundWindow();
   peeking = panelOn = mapOn = false;
+  syncPanel(); // tout de suite : sinon la vignette reste devant l'overlay jusqu'au prochain watch()
   if (win.isMinimized()) win.restore();
   place(TOPMOST, win);
   place(NORMAL, win);

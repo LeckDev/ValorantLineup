@@ -78,14 +78,24 @@ function captions(desc: string, n: number): { shots: string[][]; rest: string } 
   return { shots, rest: rest.join('\n') };
 }
 
-const load = (url: string | undefined): Promise<HTMLImageElement | null> =>
-  new Promise((done) => {
-    if (!url) return done(null);
-    const image = new Image();
-    image.onload = () => done(image);
-    image.onerror = () => done(null);
-    image.src = url;
-  });
+/** Image prête à être dessinée, ou null si elle est absente ou introuvable. */
+async function load(url: string | undefined): Promise<HTMLImageElement | null> {
+  if (!url) return null;
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+    return image;
+  } catch {
+    return null;
+  }
+}
+/** Attend que la page soit redessinée. Le délai évite de rester bloqué si Windows ne dessine pas la fenêtre cachée. */
+const painted = (): Promise<unknown> =>
+  Promise.race([
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    new Promise((done) => setTimeout(done, 200)),
+  ]);
 const percent = (part: number, whole: number) => (part / whole) * 100 + '%';
 
 /** Visée d'un tir : l'image agrandie sur ses repères, et l'image entière où la zone agrandie est encadrée. */
@@ -147,6 +157,7 @@ function placePage(pos: HTMLImageElement | null, result: HTMLImageElement | null
 let last = 0;
 async function draw(l: PanelContent): Promise<void> {
   const me = ++last;
+  $('#panel').replaceChildren(); // la lineup précédente ne doit pas réapparaître pendant le chargement
   const [pos, result, ...pics] = await Promise.all([load(l.pos), load(l.result), ...l.images.map((i) => load(i.url))]);
   if (me !== last) return; // une autre lineup a été choisie entre-temps
   const twoPages = !!(pos || result);
@@ -155,7 +166,8 @@ async function draw(l: PanelContent): Promise<void> {
   const aim = aimPage(l, pics, footer('position'));
   aim.hidden = twoPages;
   $('#panel').replaceChildren(...(twoPages ? [placePage(pos, result, footer('visée'))] : []), aim);
-  api.panelReady();
+  await painted(); // sinon la fenêtre s'ouvre un instant sur son ancien contenu
+  if (me === last) api.panelReady();
 }
 
 translatePage();
