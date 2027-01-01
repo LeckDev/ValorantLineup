@@ -1,6 +1,6 @@
 // Formulaire d'une lineup : compétence, intention, tirs, description, puis enregistrement.
 import { lang, tr } from '../shared/i18n';
-import type { Lang, Lineup, Side, Tech } from '../shared/types';
+import { MAX_AIMS, type Lang, type Lineup, type Side, type Tech } from '../shared/types';
 import { $, $$, $button, $dialog, $select, distance, make } from './dom';
 import { goalSet, goalsFor } from './goals';
 import { forgetViews } from './image-view';
@@ -17,15 +17,19 @@ const descField = () => $<HTMLTextAreaElement>('#fDesc');
 
 export async function openForm(): Promise<void> {
   const draft = state.draft!;
-  // Nouvelle lineup : on reprend la plus ancienne capture en attente
+  // Nouvelle lineup : on reprend les screens pris en jeu
   if (!draft.id && !draft.taken) {
-    const [c] = await api.captures();
+    const c = await api.captures();
     if (c) {
       const images = c.aim.map((url) => ({ url, dots: [] }));
-      Object.assign(draft, { images, pos: c.pos, result: c.result, taken: true });
+      Object.assign(draft, { images, pos: c.pos, result: c.result, taken: [c.pos, ...c.aim, c.result || ''] });
     }
   }
-  draft.images ||= [];
+  // Places fixes : un screen retiré laisse la sienne vide. Une lineup importée peut en avoir plus
+  draft.images = [...(draft.images || [])];
+  while (draft.images.length < MAX_AIMS) draft.images.push({ url: '', dots: [] });
+  const filled = draft.images.filter((i) => i.url).length;
+  draft.most ??= filled;
   if (!draft.id && S.goal) {
     draft.ab ||= S.goal.ab;
     draft.goal ||= S.goal.name;
@@ -42,14 +46,17 @@ export async function openForm(): Promise<void> {
 
   $<HTMLFormElement>('#dlg form').reset();
   $dialog('#dlg').returnValue = '';
-  state.shot = 0;
+  state.shot = Math.max(
+    0,
+    draft.images.findIndex((i) => i.url),
+  );
   state.dest = 'aim';
   forgetViews();
   abilityField().replaceChildren(...agent().abilities.map((a) => new Option(a.displayName, a.slot)));
   abilityField().value = draft.ab;
   descField().value = desc;
   sideField().value = draft.side || S.side;
-  shotCount().value = String(draft.shots || Math.min(3, Math.max(1, draft.images.length)));
+  shotCount().value = String(draft.shots || Math.min(3, Math.max(1, filled)));
   $('#move').hidden = !draft.id;
   $('[data-pick=video]').classList.toggle('on', !!draft.video);
   drawChoices();
@@ -173,10 +180,11 @@ function fromForm(): Lineup {
     side: sideField().value as Side,
     shots: +shotCount().value,
   };
+  l.images = l.images!.filter((i) => i.url); // un seul screen, même à la place 2 : lineup à un screen
   l.techs = l.techs!.slice(0, l.shots);
   if (!goalsFor(ab, l.side).includes(l.goal!)) delete l.goal;
   if (!l.result) delete l.result;
-  for (const k of ['auto', 'snap', 'aimed', 'taken', 'tech', 'title', 'image'] as const) delete l[k];
+  for (const k of ['auto', 'snap', 'aimed', 'taken', 'most', 'tech', 'title', 'image'] as const) delete l[k];
   return l as Lineup;
 }
 
@@ -194,7 +202,7 @@ async function save(): Promise<void> {
   if (draft.id) state.cur = l;
   await api.save(data);
   remember();
-  if (draft.taken) await api.consume();
+  if (draft.taken) await api.consume(draft.taken); // un screen pris depuis l'ouverture du formulaire reste en attente
 }
 
 async function onClose(): Promise<void> {

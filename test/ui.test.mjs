@@ -100,7 +100,7 @@ beforeEach(async () => {
         save: async (d) => {
           window.saved = structuredClone(d);
         },
-        captures: async () => [],
+        captures: async () => undefined,
         consume: async () => {},
         onCaptures() {},
         setCreation() {},
@@ -574,8 +574,8 @@ test('un filtre en jeu ne fait pas perdre une lineup en cours d’édition', asy
   assert.equal(await page.inputValue('#fDesc'), 'en cours');
   assert.deepEqual(errors, []);
 });
-test('la vignette des screens en attente suit les captures et les annulations', async () => {
-  await page.setViewportSize({ width: 576, height: 86 });
+test('la vignette des screens suit les captures et demande lequel supprimer', async () => {
+  await page.setViewportSize({ width: 576, height: 270 });
   await page.addInitScript(() => {
     window.api = {
       onColors() {},
@@ -585,36 +585,47 @@ test('la vignette des screens en attente suit les captures et les annulations', 
     };
   });
   await page.goto(page0.replace('index.html', 'queue.html'));
-  const see = (q, keys = {}) =>
-    page.evaluate(
-      ([q, own]) => {
-        queue(q, { ...mergeKeys(), ...own });
+  const see = async (c, ask = '', keys = {}) => {
+    const items = await page.evaluate(
+      ([c, ask, own]) => {
+        queue(c, { ...mergeKeys(), ...own }, ask);
         return [...document.querySelector('#queue').children].map((e) =>
-          [...e.childNodes].map((n) => n.textContent).join(' '),
+          [...e.childNodes].map((n) => n.textContent || 'image').join(' '),
         );
       },
-      [q, keys],
+      [c, ask, keys],
     );
-  assert.deepEqual(await see([]), []);
+    // Dépassement le plus grand, en pixels ; les tailles en vw donnent des fractions de pixel
+    const over = await page.evaluate(() =>
+      Math.max(
+        ...[document.querySelector('#queue'), ...document.querySelector('#queue').children].flatMap((e) => {
+          const r = e.getBoundingClientRect();
+          return [r.right - innerWidth, -r.top, r.bottom - innerHeight];
+        }),
+      ),
+    );
+    assert.ok(over < 0.5, `dépasse de ${over} px : ${items}`);
+    return items;
+  };
+  const img = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'/>";
+  const full = { pos: 'a', aim: [img, img, img], result: 'd' };
+  assert.deepEqual(await see(undefined), []);
   assert.ok(!(await visible('#queue')));
-  assert.deepEqual(await see([{ pos: 'a', aim: [] }]), ['F7 Position']);
-  assert.deepEqual(await see([{ pos: 'a', aim: ['b'] }]), ['F7 Position', 'F8 Visée']);
-  const full = { pos: 'a', aim: ['b', 'c'], result: 'd' };
-  assert.deepEqual(await see([{ ...full, done: true }, { ...full, done: true }, full]), [
-    'F7 Position',
-    'F8 Visée ×2',
-    'F9 Résultat',
-    '+ 2 lineups en attente',
-  ]);
-  assert.ok(
-    await page.evaluate(() => {
-      const r = document.querySelector('#queue').getBoundingClientRect();
-      return r.right <= innerWidth && r.top >= 0;
-    }),
-  );
-  assert.deepEqual(await see([{ ...full, done: true }]), ['1 lineup en attente']);
-  assert.deepEqual(await see([{ pos: '', aim: ['b'] }], { aim: 'Alt+V' }), ['Alt + V Visée']);
-  assert.deepEqual(await see([{ pos: 'a', aim: [] }], { pos: '' }), ['Position']);
+  assert.deepEqual(await see({ pos: '', aim: [img] }), ['F8 Visée']);
+  assert.deepEqual(await see(full), ['F7 Position', 'F8 Visée ×3', 'F9 Résultat']);
+  assert.deepEqual(await see(full, 'kind'), ['Supprimer :', 'F7 Position', 'F8 Visée ×3', 'F9 Résultat', 'F6 Tout']);
+  assert.deepEqual(await see({ pos: 'a', aim: [] }, 'kind'), ['Supprimer :', 'F7 Position', 'F6 Tout']);
+  const aims = ['image F1', 'image F2', 'image F3'];
+  assert.deepEqual(await see(full, 'aim'), ['Supprimer quelle visée ?', ...aims, 'F6 Toutes']);
+  assert.ok(await page.evaluate(() => document.querySelector('#queue').classList.contains('ask')));
+  await see({ ...full, aim: [img, img] }, 'aim');
+  await see({ ...full, aim: Array(6).fill(img) }, 'aim'); // en attente depuis une ancienne version
+  assert.deepEqual(await see({ pos: '', aim: ['', img] }), ['F8 Visée n° 2']);
+  assert.deepEqual(await see(full, 'full'), ['2 visées maximum', 'F6 Supprimer un screen']);
+  assert.deepEqual(await see(undefined, 'kind'), []);
+  assert.ok(!(await visible('#queue')));
+  assert.deepEqual(await see({ pos: '', aim: [img] }, '', { aim: 'Alt+V' }), ['Alt + V Visée']);
+  assert.deepEqual(await see({ pos: 'a', aim: [] }, '', { pos: '' }), ['Position']);
   assert.deepEqual(errors, []);
 });
 test('la vignette montre d’abord la position et le résultat, puis la visée', async () => {
@@ -1282,5 +1293,55 @@ test('cliquer n’importe où sur l’icône d’une arrivée reprend exactement
     });
   }
   assert.notDeepEqual(await add(660, 300, 'Électroflèche'), [650, 300]); // autre sort : les icônes ne se cachent pas
+  assert.deepEqual(errors, []);
+});
+test('les screens 1 et 2 gardent leur place, s’échangent, et un seul donne une lineup à un screen', async () => {
+  const url = (c) => `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9' id='${c}'/>`;
+  const [A, B, C, D] = ['A', 'B', 'C', 'D'].map(url);
+  const places = () => page.evaluate(() => draft.images.map((i) => /id='(\w)'/.exec(i.url)?.[1] || ''));
+  const shots = () => page.inputValue('#fShots');
+  const on = () => page.innerText('#thumbs .on');
+  const create = async (aim) => {
+    await page.evaluate((aim) => {
+      api.captures = async () => ({ pos: '', aim, result: '' });
+      api.consume = async (urls) => {
+        window.consumed = urls;
+      };
+    }, aim);
+    if (!(await page.evaluate(() => document.querySelector('#add').classList.contains('on')))) await page.click('#add');
+    await click(350, 500);
+    await click(600, 600);
+    await page.waitForSelector('#dlg[open]');
+  };
+  await create([A, B]);
+  assert.deepEqual([await places(), await shots(), await on()], [['A', 'B'], '2', 'Screen 1']);
+  // Le screen 1 retiré puis remplacé reste le 1
+  await page.click('#rmImg');
+  assert.deepEqual([await places(), await shots(), await on()], [['', 'B'], '2', 'Screen 1']);
+  await page.evaluate((u) => addImage(u), C);
+  assert.deepEqual([await places(), await shots()], [['C', 'B'], '2']);
+  // L'échange emporte les repères et garde le même screen affiché
+  await page.evaluate(() => draft.images[0].dots.push({ x: 1, y: 2, r: 3, z: 1 }));
+  await page.click('#thumbs [title^="Échanger"]');
+  assert.deepEqual([await places(), await on()], [['B', 'C'], 'Screen 2']);
+  assert.equal(await page.evaluate(() => draft.images[1].dots.length), 1);
+  // Plus de place : le screen affiché est remplacé, et le nombre de tirs choisi reste
+  await page.selectOption('#fShots', '1');
+  await page.evaluate((u) => addImage(u), D);
+  assert.deepEqual([await places(), await shots()], [['B', 'D'], '1']);
+  // Le screen 2 seul : enregistré comme une lineup à un screen
+  await page.click('#thumbs button >> nth=0');
+  await page.click('#rmImg');
+  assert.deepEqual(await places(), ['', 'D']);
+  await page.click('#abPick button');
+  await page.click('#dlg [value=ok]');
+  await page.waitForFunction(() => window.consumed);
+  const l = await page.evaluate(() => saved.at(-1));
+  assert.deepEqual([l.images.length, l.images[0].url, l.shots, l.most], [1, D, 1, undefined]);
+  // Place 2 seule en jeu : un seul tir, et le formulaire s'ouvre sur elle
+  await create(['', B]);
+  assert.deepEqual([await places(), await shots(), await on()], [['', 'B'], '1', 'Screen 2']);
+  await page.evaluate((u) => addImage(u), A);
+  assert.deepEqual([await places(), await shots()], [['A', 'B'], '2']);
   assert.deepEqual(errors, []);
 });

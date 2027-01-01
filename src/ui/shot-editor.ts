@@ -1,7 +1,7 @@
 // Images d'une lineup dans le formulaire : collage, choix du screen et tracé des repères.
 import { tr } from '../shared/i18n';
 import type { LineMark } from '../shared/types';
-import { $, $$, $dialog, $input } from './dom';
+import { $, $$, $dialog, $input, make } from './dom';
 import { drawChoices, shotCount, syncDesc } from './editor';
 import { shotTabs, shotView, zoomable, type ZoomBox } from './image-view';
 import { mark } from './mark';
@@ -22,14 +22,30 @@ export function drawEditor(): void {
   const url = single ? draft[dest] : images[state.shot]?.url;
   $$('[data-dest]').forEach((b) => b.classList.toggle('on', b.dataset.dest === dest));
   $('#thumbs').hidden = $('#size').parentElement!.hidden = single;
-  $('#thumbs').replaceChildren(shotTabs(images, drawEditor));
+  $('#thumbs').replaceChildren(shotTabs(images, drawEditor), swapButton());
   $('#rmImg').hidden = !url;
   if (!url) return $('#editor').replaceChildren(emptyText());
   if (single) return $('#editor').replaceChildren(zoomable(shotView({ url, dots: [] }), url));
   const box = shotView(images[state.shot]) as ZoomBox;
-  if (images.length === 2) box.classList.add('guide');
+  if (images.filter((i) => i.url).length === 2) box.classList.add('guide');
   drawMarks(box);
   $('#editor').replaceChildren(zoomable(box, 'edit' + url, true));
+}
+
+/** Échange les screens 1 et 2, avec leurs repères ; celui qui est affiché le reste. */
+function swapButton(): HTMLButtonElement {
+  const images = state.draft!.images!;
+  return make('button', {
+    type: 'button',
+    textContent: '⇄',
+    title: tr('Échanger les screens 1 et 2'),
+    disabled: !images[0].url && !images[1].url,
+    onclick: () => {
+      [images[0], images[1]] = [images[1], images[0]];
+      if (state.shot < 2) state.shot = 1 - state.shot;
+      drawEditor();
+    },
+  });
 }
 
 /** Clic : rond, ou retrait du repère cliqué. Glisser : trait horizontal ou vertical. */
@@ -76,16 +92,20 @@ function drawMarks(box: ZoomBox): void {
   };
 }
 
+/** Visée : à la place affichée si elle est vide, sinon à une place libre, sinon en remplaçant le screen affiché. */
 export function addImage(url: string): void {
   const draft = state.draft!;
   if (state.dest !== 'aim') draft[state.dest] = url;
   else {
     const images = draft.images!;
-    images.push({ url, dots: [] });
-    state.shot = images.length - 1;
-    // Nouvelle lineup : un tir par screen
-    if (!draft.id) {
-      shotCount().value = String(Math.min(3, images.length));
+    const free = images.findIndex((i) => !i.url);
+    if (images[state.shot].url && free >= 0) state.shot = free;
+    images[state.shot] = { url, dots: [] };
+    // Nouvelle lineup : un tir par screen ajouté, sans compter ceux qui en remplacent un autre
+    const filled = images.filter((i) => i.url).length;
+    if (!draft.id && filled > draft.most!) {
+      draft.most = filled;
+      shotCount().value = String(Math.min(3, Math.max(+shotCount().value, filled)));
       syncDesc();
       drawChoices();
     }
@@ -102,7 +122,7 @@ export function initShotEditor(): void {
   });
   $('#rmImg').onclick = () => {
     if (state.dest !== 'aim') state.draft![state.dest] = '';
-    else state.draft!.images!.splice(state.shot, 1);
+    else state.draft!.images![state.shot] = { url: '', dots: [] }; // l'autre garde sa place, et le nombre de tirs ne change pas
     drawEditor();
   };
   document.addEventListener('paste', async (e) => {

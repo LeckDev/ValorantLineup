@@ -33,6 +33,6 @@ test('chaque texte français a une traduction anglaise', () => {
 test('chaque traduction garde les mêmes emplacements', () => {
   const slots = (s) => [...new Set(s.match(/\{\w+\}/g))].filter((x) => !/^\{s2?\}$/.test(x)).sort();
   for (const [fr, en] of Object.entries(EN)) assert.deepEqual(slots(en), slots(fr), fr);
-  assert.equal(tr('{n} lineup{s} en attente', { n: 2, s: 's' }), '2 lineups en attente');
+  assert.equal(tr('Confirmer : supprimer {n} screen(s)', { n: 2 }), 'Confirmer : supprimer 2 screen(s)');
   assert.equal(tr('Attaque', {}, 'en'), 'Attack');
 });

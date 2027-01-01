@@ -19,7 +19,7 @@ const node = {
   format: 'cjs',
   external: ['electron', 'electron-updater', 'koffi'],
   entryPoints: test
-    ? ['src/main/share.ts', 'src/main/backup.ts', 'src/shared/keys.ts', 'src/shared/i18n.ts']
+    ? ['src/main/share.ts', 'src/main/backup.ts', 'src/main/captures.ts', 'src/shared/keys.ts', 'src/shared/i18n.ts']
     : ['src/main/main.ts', 'src/preload/preload.ts', 'src/preload/capture-preload.ts'],
   entryNames: '[name]',
 };

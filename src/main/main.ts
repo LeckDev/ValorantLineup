@@ -15,8 +15,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setLang, tr } from '../shared/i18n';
-import { FILTERS, gameKeys, gameProblem, keyProblem, mergeKeys, SHORTCUTS, withMoves, type Keys } from '../shared/keys';
+import {
+  dropKeys,
+  FILTERS,
+  gameKeys,
+  gameProblem,
+  keyProblem,
+  mergeKeys,
+  SHORTCUTS,
+  withMoves,
+  type Keys,
+} from '../shared/keys';
 import type {
+  Ask,
   BackupInfo,
   BackupPlace,
   Capture,
@@ -31,6 +42,7 @@ import type {
   Settings,
 } from '../shared/types';
 import * as backup from './backup';
+import { addShot, aimsFull, shotUrls, withoutShots, type Drop } from './captures';
 import * as share from './share';
 import {
   ALT,
@@ -136,12 +148,12 @@ ipcMain.on('mapReady', () => {
   mapReady = true;
   syncPanel();
 });
-// Screens en attente, en bas à gauche pendant le mode création
+// Screens de la lineup en cours, en bas à gauche pendant le mode création
 let tray: BrowserWindow | undefined;
 let pending = false;
 function trayBounds(): Rectangle {
   const { x, y, width, height } = screen.getPrimaryDisplay().bounds,
-    h = Math.round(height * 0.08);
+    h = Math.round(height * 0.25); // place pour deux lignes de miniatures ; le contenu est calé en bas
   return {
     x: x + Math.round(width * 0.012),
     y: y + Math.round(height * 0.92) - h,
@@ -151,9 +163,9 @@ function trayBounds(): Rectangle {
 }
 function sendQueue() {
   if (!tray || tray.isDestroyed()) return;
-  const q = queue();
-  pending = q.length > 0;
-  tray.webContents.send('queue', q, keys);
+  const c = current();
+  pending = !!c;
+  tray.webContents.send('queue', c, keys, asking);
   syncTray();
 }
 function syncTray() {
@@ -199,11 +211,10 @@ const actions: Record<string, () => void> = {
     setImmediate(syncKeys);
   },
   page: () => panel.webContents.send('page'),
-  pos: () => capture('pos'),
-  aim: () => capture('aim'),
-  result: () => capture('result'),
-  next: () => nextCapture(),
-  undo: () => undoCapture(),
+  pos: () => shotKey('pos'),
+  aim: () => shotKey('aim'),
+  result: () => shotKey('result'),
+  undo: () => undoKey(),
 };
 // Raccourcis réservés dans Windows seulement quand ils servent
 const settingsFile = () => path.join(dir(), 'settings.json');
@@ -233,7 +244,7 @@ function syncKeys() {
           (game || (shown() && (peeking || win.isFocused()))) && 'panel',
           game && panelOn && !creation && 'page',
           game && !creation && keys.map !== 'Alt' && 'map',
-          ...(game && creation ? ['pos', 'aim', 'result', 'next', 'undo'] : []),
+          ...(game && creation ? (asking === 'aim' ? ['undo'] : ['pos', 'aim', 'result', 'undo']) : []),
         ].filter((id): id is string => !!id && !!keys[id]);
   // Les touches des vignettes d'abord : en cas de touche commune, le raccourci principal l'emporte
   const filters =
@@ -242,7 +253,9 @@ function syncKeys() {
       : [];
   const pages = ids.includes('page') ? withMoves(keys.page) : [];
   const pair = (key: string, id: string): [string, string] => [key, id];
+  const aims = !recording && game && creation && asking === 'aim' ? dropKeys(keys, current()?.aim.length || 0) : [];
   const wanted = new Map([
+    ...aims.map((k, i) => pair(k, `drop:${i}`)),
     ...pages.map((k) => pair(k, 'page')),
     ...filters.flatMap((id) => gameKeys(id, keys).map((k) => pair(k, id))),
     ...ids.map((id) => pair(keys[id], id)),
@@ -253,7 +266,8 @@ function syncKeys() {
       bound.delete(k);
     }
   for (const [k, id] of wanted) {
-    const run = actions[id] || (() => win.webContents.send('map', id));
+    const run =
+      actions[id] || (() => (id.startsWith('drop:') ? dropShots(+id.slice(5)) : win.webContents.send('map', id)));
     if (
       !bound.has(k) &&
       globalShortcut.register(k, () => {
@@ -476,7 +490,7 @@ app.on('before-quit', () => {
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
-// Captures prises en jeu (position, visées, résultat), en file d'attente : { pos, aim: [], result, log } ; log garde l'ordre des prises
+// Screens pris en jeu pour la lineup en cours : { pos, aim: [], result }
 const mediaDir = () => path.join(dir(), 'media');
 function mediaPath(name: string): string {
   fs.mkdirSync(mediaDir(), { recursive: true });
@@ -487,11 +501,14 @@ function writeMedia(name: string, bytes: Uint8Array): string {
   fs.writeFileSync(dest, bytes);
   return pathToFileURL(dest).href;
 }
+// Le fichier contient une liste : jusqu'à la 1.4.6, plusieurs lineups pouvaient attendre. Les suivantes reviennent une à une
 const queueFile = () => path.join(dir(), 'captures.json');
 const queue = (): Capture[] => (fs.existsSync(queueFile()) ? JSON.parse(fs.readFileSync(queueFile(), 'utf8')) : []);
-function setQueue(q: Capture[]): void {
+const current = (): Capture | undefined => queue()[0];
+function setCurrent(c: Capture | null): void {
+  const q = [...(c ? [c] : []), ...queue().slice(1)];
   fs.writeFileSync(queueFile(), JSON.stringify(q));
-  if (!win.isDestroyed()) win.webContents.send('captures', q.length);
+  if (!win.isDestroyed()) win.webContents.send('captures', q[0] ? shotUrls(q[0]).length : 0);
   sendQueue();
 }
 let grabber: BrowserWindow;
@@ -509,48 +526,63 @@ function capture(kind: CaptureKind): void {
   if (inGame()) grabber.webContents.send('grab', kind);
 }
 ipcMain.on('frame', (_, kind: CaptureKind, bytes: Uint8Array) => {
+  if (kind === 'aim' && aimsFull(current())) return tellFull(); // deux appuis très rapprochés
   const url = writeMedia(randomUUID() + '.png', bytes);
-  const q = queue();
-  let c = q[q.length - 1];
-  if (!c || c.done || (kind === 'pos' && (c.aim.length || c.result))) q.push((c = { pos: '', aim: [] }));
-  if (kind === 'aim') c.aim.push(url);
-  else c[kind] = url;
-  c.log = [...(c.log || []).filter((k) => k === 'aim' || k !== kind), kind];
-  setQueue(q);
+  setCurrent(addShot(current(), kind, url));
   shell.beep();
 });
-function nextCapture() {
-  const q = queue();
-  if (q.length) {
-    q[q.length - 1].done = true;
-    setQueue(q);
+// Suppression d'un screen : la touche demande lequel, les touches de capture répondent, la même touche supprime tout
+const ASK_TIME = 6000; // sans réponse, les touches de capture reprennent leur rôle
+let asking: Ask = '';
+let askTimer: NodeJS.Timeout | undefined;
+function ask(step: Ask): void {
+  asking = step;
+  clearTimeout(askTimer);
+  if (step) askTimer = setTimeout(() => !win.isDestroyed() && ask(''), ASK_TIME);
+  sendQueue();
+  setImmediate(syncKeys);
+}
+/** Deux visées sont déjà prises : rien n'est capturé, la vignette l'explique un instant. */
+function tellFull(): void {
+  tray?.webContents.send('queue', current(), keys, 'full');
+  setTimeout(() => !win.isDestroyed() && sendQueue(), 2500);
+}
+function shotKey(kind: CaptureKind): void {
+  const c = current();
+  if (!asking) return kind === 'aim' && aimsFull(c) ? tellFull() : capture(kind);
+  const what = kind === 'aim' ? 'aims' : kind;
+  const n = c ? shotUrls(c, what).length : 0;
+  if (n > 1) ask('aim');
+  else if (n) dropShots(what);
+}
+function undoKey(): void {
+  if (asking) dropShots(asking === 'aim' ? 'aims' : 'all');
+  else if (current()) ask('kind');
+}
+function dropShots(what: Drop): void {
+  const c = current();
+  const urls = c ? shotUrls(c, what) : [];
+  if (c && urls.length) {
+    setCurrent(withoutShots(c, urls));
+    // Par sécurité, l'image d'une lineup enregistrée n'est jamais supprimée
+    const saved = fs.existsSync(db()) ? fs.readFileSync(db(), 'utf8') : '';
+    for (const file of urls.map((u) => fileURLToPath(u)))
+      if (!saved.includes(path.basename(file))) fs.rmSync(file, { force: true });
     shell.beep();
   }
-}
-// Retire uniquement le dernier screen capturé
-function undoCapture() {
-  const q = queue(),
-    c = q[q.length - 1];
-  if (!c) return;
-  // Sans `log` (file d'une version précédente) : la dernière visée, sinon la position
-  const kind = c.log?.pop() || (c.aim.length ? 'aim' : 'pos');
-  let url: string | undefined;
-  if (kind === 'aim') url = c.aim.pop();
-  else {
-    url = c[kind];
-    c[kind] = '';
-  }
-  delete c.done;
-  if (!c.pos && !c.aim.length && !c.result) q.pop();
-  if (url) fs.rmSync(fileURLToPath(url), { force: true });
-  setQueue(q);
-  shell.beep();
+  ask('');
 }
 let creation = false;
-ipcMain.on('creation', (_, on: boolean) => (creation = on));
-ipcMain.handle('captures', () => queue());
-ipcMain.handle('consume', () => setQueue(queue().slice(1)));
-ipcMain.handle('clearCaptures', () => setQueue([]));
+ipcMain.on('creation', (_, on: boolean) => {
+  creation = on;
+  if (!on && asking) ask('');
+});
+ipcMain.handle('captures', () => current());
+ipcMain.handle('consume', (_, urls: string[]) => {
+  const c = current();
+  if (c) setCurrent(withoutShots(c, urls));
+});
+ipcMain.handle('clearCaptures', () => dropShots('all'));
 ipcMain.handle('load', () => readDb());
 const readDb = (): Lineup[] => (fs.existsSync(db()) ? JSON.parse(fs.readFileSync(db(), 'utf8')) : []);
 function writeDb(data: Lineup[]): void {

@@ -61,7 +61,7 @@ L'application est livrée sans lineups : tu crées ta collection ou tu importes 
 | `A` / `E` / `F` | Sur la map : arrivées ou départs / attaque ou défense / favoris |
 | `1` à `9` | Sur la map : activer les filtres de l'agent |
 
-**Créer une lineup.** Active le mode création (✎), puis capture en jeu la position (`F7`), la visée (`F8`) et le résultat (`F9`). `F10` passe à la lineup suivante et `F6` supprime la dernière capture. Sur la map, clique sur le départ, fais `Maj` + clic pour chaque rebond, puis clique sur l'arrivée.
+**Créer une lineup.** Active le mode création (✎), puis capture en jeu la position (`F7`), la visée (`F8`, deux au maximum) et le résultat (`F9`), dans n'importe quel ordre. Pour supprimer une capture, appuie sur `F6` puis sur sa touche ; deux fois `F6` les supprime toutes. Sur la map, clique sur le départ, fais `Maj` + clic pour chaque rebond, puis clique sur l'arrivée.
 
 Tant qu'une vignette est ouverte, le jeu ne reçoit pas les touches qu'elle utilise. Tous les raccourcis se changent dans les options.
 

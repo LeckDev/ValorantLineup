@@ -19,7 +19,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pretest": "node scripts/build.mjs --test",
-    "test": "node --test test/ui.test.mjs test/share.test.mjs test/keys.test.mjs test/backup.test.mjs test/i18n.test.mjs",
+    "test": "node --test test/ui.test.mjs test/share.test.mjs test/keys.test.mjs test/captures.test.mjs test/backup.test.mjs test/i18n.test.mjs",
     "smoke": "node test/smoke.mjs",
     "dist": "npm run build && electron-builder --win --x64 --publish never"
   },

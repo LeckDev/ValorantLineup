@@ -86,11 +86,11 @@ export const shotView = (shot: Shot): HTMLDivElement =>
   make('div', { className: 'shot' }, make('img', { src: shot.url }), ...shot.dots.map(mark));
 
 export function shotTabs(shots: Shot[], redraw: () => void): HTMLDivElement {
-  const tab = (_: Shot, i: number) =>
+  const tab = (shot: Shot, i: number) =>
     make('button', {
       type: 'button',
       textContent: tr('Screen {n}', { n: i + 1 }),
-      className: i === state.shot ? 'on' : '',
+      className: (i === state.shot ? 'on' : '') + (shot.url ? '' : ' empty'),
       onclick: () => {
         state.shot = i;
         redraw();

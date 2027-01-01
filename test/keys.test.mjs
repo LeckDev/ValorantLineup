@@ -2,9 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { SHORTCUTS, gameKey, gameKeys, withMoves, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys } = createRequire(
-  import.meta.url,
-)('../out-test/keys.js');
+const { dropKeys, SHORTCUTS, gameKey, gameKeys, withMoves, gameProblem, keyOf, keyLabel, keyProblem, mergeKeys } =
+  createRequire(import.meta.url)('../out-test/keys.js');
 const press = (key, code, mods = {}) => keyOf({ key, code, ...mods });
 
 test('les raccourcis d’origine sont tous valides et différents, sauf F, propre à chaque vignette', () => {
@@ -73,4 +72,14 @@ test('en jeu, les filtres prennent une touche en plus, sans gêner les autres ra
 test('les touches de filtres enregistrées par nom avant la 1.4 sont reprises', () => {
   const keys = mergeKeys({ 'goal:Info': 'I', 'goal:Anti-trap': '' });
   assert.deepEqual([keys['goal:4'], keys['goal:1'], keys['goal:2']], ['I', '', '2']);
+});
+test('les touches de choix d’une visée évitent celles qui gardent leur action', () => {
+  assert.deepEqual(dropKeys(mergeKeys(), 3), ['F1', 'F2', 'F3']);
+  assert.deepEqual(dropKeys(mergeKeys(), 6), ['F1', 'F2', 'F3', 'F4', 'F5', 'F7']);
+  assert.deepEqual(dropKeys(mergeKeys({ overlay: 'F1', undo: 'F2' }), 2), ['F3', 'F4']);
+});
+test('F10 est libre, même si l’ancienne action « Lineup suivante » avait été réglée', () => {
+  const keys = mergeKeys({ next: 'F11' });
+  assert.ok(!('next' in keys));
+  assert.equal(keyProblem('aim', 'F10', keys), '');
 });

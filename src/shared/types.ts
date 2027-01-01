@@ -82,14 +82,16 @@ export interface Settings {
 }
 
 export type CaptureKind = 'pos' | 'aim' | 'result';
-/** Captures d'une lineup en attente. `log` garde l'ordre des prises. */
+/** Screens de visée par lineup, au plus. */
+export const MAX_AIMS = 2;
+/** Screens de la lineup en cours de création, pris dans n'importe quel ordre. Une visée supprimée laisse sa place vide ('') dans `aim`. */
 export interface Capture {
   pos: string;
   aim: string[];
   result?: string;
-  log?: CaptureKind[];
-  done?: boolean;
 }
+/** Choix du screen à supprimer : d'abord le type, puis la visée s'il y en a plusieurs. */
+export type Ask = '' | 'kind' | 'aim';
 
 export interface PanelContent {
   images: Shot[];

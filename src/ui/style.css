@@ -1271,3 +1271,7 @@ input[type='color'] {
 #opts {
   font-size: 18px;
 }
+#thumbs .empty {
+  border-style: dashed;
+  opacity: 0.55;
+}

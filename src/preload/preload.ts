@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer as ipc } from 'electron';
 import type { Keys } from '../shared/keys';
 import type {
+  Ask,
   BackupInfo,
   BackupPlace,
   Capture,
@@ -32,12 +33,12 @@ const api = {
   exportAll: (data: Lineup[]): Promise<ExportResult | null> => ipc.invoke('export', data),
   importAll: (): Promise<ImportResult | null> => ipc.invoke('import'),
 
-  // Captures en attente
-  captures: (): Promise<Capture[]> => ipc.invoke('captures'),
-  consume: (): Promise<void> => ipc.invoke('consume'),
+  // Screens de la lineup en cours
+  captures: (): Promise<Capture | undefined> => ipc.invoke('captures'),
+  consume: (urls: string[]): Promise<void> => ipc.invoke('consume', urls),
   clearCaptures: (): Promise<void> => ipc.invoke('clearCaptures'),
   onCaptures: listen<[count: number]>('captures'),
-  onQueue: listen<[queue: Capture[], keys: Keys]>('queue'),
+  onQueue: listen<[capture: Capture | undefined, keys: Keys, ask: Ask | 'full']>('queue'),
   setCreation: (on: boolean): void => ipc.send('creation', on),
 
   // Vignettes en jeu

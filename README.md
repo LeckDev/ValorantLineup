@@ -61,7 +61,7 @@ The app ships without lineups: you build your own collection or import one share
 | `A` / `E` / `F` | On the map: targets or positions / attack or defense / favorites |
 | `1` to `9` | On the map: toggle the agent's filters |
 
-**Creating a lineup.** Turn on creation mode (✎), then capture the position (`F7`), the aim (`F8`) and the result (`F9`) in game. `F10` starts the next lineup and `F6` removes the last capture. On the map, click the starting point, `Shift` + click each bounce, then click the target.
+**Creating a lineup.** Turn on creation mode (✎), then capture the position (`F7`), the aim (`F8`, up to two) and the result (`F9`) in game, in any order. To remove a screenshot, press `F6` and then its key; press `F6` twice to remove them all. On the map, click the starting point, `Shift` + click each bounce, then click the target.
 
 While a panel is open, the keys it uses are not sent to the game. Every shortcut can be changed in the options.
 

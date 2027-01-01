@@ -27,8 +27,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'pos', key: 'F7', group: CAPTURES, label: 'Screen de position', global: true },
   { id: 'aim', key: 'F8', group: CAPTURES, label: 'Screen de visée', global: true },
   { id: 'result', key: 'F9', group: CAPTURES, label: 'Screen du résultat', global: true },
-  { id: 'next', key: 'F10', group: CAPTURES, label: 'Lineup suivante', global: true },
-  { id: 'undo', key: 'F6', group: CAPTURES, label: 'Supprimer le dernier screen', global: true },
+  { id: 'undo', key: 'F6', group: CAPTURES, label: 'Supprimer un screen (2 fois : tous)', global: true },
   // Ajoutée aux touches de filtres quand la vignette de la map est affichée en jeu ; vide : les touches seules, que le jeu ne reçoit plus
   { id: 'mod', key: '', group: ON_MAP, label: 'En jeu, touche à ajouter' },
   { id: 'view', key: 'A', group: ON_MAP, label: 'Arrivées ↔ Départs' },
@@ -143,6 +142,14 @@ export function gameProblem(id: string, keys: Keys): string {
       });
     }
   return '';
+}
+
+/** Touches pour choisir une visée à supprimer : F1, F2… sans celles qui gardent leur action pendant ce choix. */
+export function dropKeys(keys: Keys, n: number): string[] {
+  const used = [keys.overlay, keys.panel, keys.undo];
+  return Array.from({ length: 12 }, (_, i) => `F${i + 1}`)
+    .filter((k) => !used.includes(k))
+    .slice(0, n);
 }
 
 /** Raccourcis enregistrés, complétés par ceux d'origine ; une valeur invalide ou en double est ignorée. */

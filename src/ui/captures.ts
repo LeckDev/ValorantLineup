@@ -1,4 +1,4 @@
-// Captures prises en jeu, en attente d'une lineup.
+// Screens pris en jeu, en attente d'être placés sur la map.
 import { tr } from '../shared/i18n';
 import { $ } from './dom';
 
@@ -9,13 +9,13 @@ export function initCaptures(): void {
     pending = n;
     confirming = false;
     $('#caps').hidden = !n;
-    $('#caps').textContent = tr('📷 {n} lineup(s) capturée(s) · Vider', { n });
+    $('#caps').textContent = tr('📷 {n} screen(s) en attente · Vider', { n });
   };
   api.onCaptures(show);
-  api.captures().then((q) => show(q.length));
+  api.captures().then((c) => show(c ? c.aim.length + +!!c.pos + +!!c.result : 0));
   $('#caps').onclick = async () => {
     if (confirming) return api.clearCaptures();
     confirming = true;
-    $('#caps').textContent = tr('Confirmer : supprimer {n} capture(s)', { n: pending });
+    $('#caps').textContent = tr('Confirmer : supprimer {n} screen(s)', { n: pending });
   };
 }

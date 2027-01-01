@@ -37,8 +37,10 @@ export interface Draft extends Partial<Lineup> {
   aimed?: Lineup[];
   /** Distance sous laquelle une arrivée existante est reprise. */
   snap?: number;
-  /** Remplie avec la plus ancienne capture en attente. */
-  taken?: boolean;
+  /** Screens pris en jeu dont elle est remplie. */
+  taken?: string[];
+  /** Plus grand nombre de screens de visée atteint : au-delà, un tir s'ajoute. */
+  most?: number;
 }
 
 interface State {
